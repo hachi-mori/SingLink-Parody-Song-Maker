@@ -148,6 +148,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+const cloudUrl = 'https://singlink-voicevox.nitsc-proclub.workers.dev';
+
 describe('App experience-set import and selection lifecycle', () => {
   it.each(['prompt', 'denied', undefined])('makes no connection on reload or blur when permission is %s', async (state) => {
     const query = vi.fn().mockResolvedValue({ state });
@@ -155,19 +157,20 @@ describe('App experience-set import and selection lifecycle', () => {
     await act(async () => { root!.unmount(); });
     await mountApp();
     const panel = element('.voicevox-panel');
-    expect(panel.textContent).toContain(state === 'denied' ? 'アクセスをブロックしています' : 'VOICEVOXをまだ確認していません');
+    expect(panel.textContent).toContain('VOICEVOXをまだ確認していません');
+    expect(element<HTMLSelectElement>('#voicevox-mode').value).toBe('cloud');
+    await select('#voicevox-mode', 'local');
     const input = element<HTMLInputElement>('.voicevox-panel input');
     await act(async () => { input.focus(); input.blur(); });
     expect(api.checkVoicevox).not.toHaveBeenCalled();
-    expect(query).toHaveBeenCalledExactlyOnceWith({ name: 'loopback-network' });
+    expect(query).not.toHaveBeenCalled();
   });
 
-  it('automatically checks a granted connection on reload and does not recheck on Start', async () => {
-    vi.stubGlobal('navigator', { permissions: { query: vi.fn().mockResolvedValue({ state: 'granted' }) } });
+  it('keeps the local connection after switching modes and does not recheck on Start', async () => {
     api.checkVoicevox.mockResolvedValueOnce({ ok: true, version: '0.25.1' });
-    await act(async () => { root!.unmount(); });
-    await mountApp();
-    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith('http://localhost:50021', 'original335', 'automatic');
+    await select('#voicevox-mode', 'local');
+    await click(button('VOICEVOXに接続'));
+    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith('http://localhost:50021', 'original335');
     expect(element('.voicevox-panel [role="status"]').textContent).toContain('VOICEVOXにつながりました (0.25.1)');
     await select('#song-select', songInfo.id);
     await startQuiz();
@@ -178,15 +181,16 @@ describe('App experience-set import and selection lifecycle', () => {
     let finish!: (status: { ok: boolean }) => void;
     api.checkVoicevox.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     await select('#song-select', songInfo.id);
-    expect(element('#voicevox-start-help').textContent).toContain('スタートを押すとこのPCのVOICEVOXに接続');
+    expect(element('#voicevox-start-help').textContent).toContain('スタートを押すとGoogle Cloud Runに接続');
     expect(api.checkVoicevox).not.toHaveBeenCalled();
     await startQuiz();
-    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith('http://localhost:50021', 'original335');
+    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith(cloudUrl, 'original335');
     await act(async () => { finish({ ok: true }); });
   });
 
   it('shows pending and failure states and retries at 127.0.0.1 only on a click', async () => {
     let finish!: (status: { ok: boolean; failure: string }) => void;
+    await select('#voicevox-mode', 'local');
     api.checkVoicevox.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     await click(button('VOICEVOXに接続'));
     expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith('http://localhost:50021', 'original335');
@@ -207,7 +211,7 @@ describe('App experience-set import and selection lifecycle', () => {
     await importFile(fixedSet('A'));
     await act(async () => { finish({ ok: true }); });
     expect(element('.voicevox-panel [role="status"]').textContent).toContain('VOICEVOXをまだ確認していません');
-    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith('http://localhost:50021', 'original335');
+    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith(cloudUrl, 'original335');
   });
 
   it('loads a synthetic File through the real title and advances fixed questions and choices in the real quiz', async () => {

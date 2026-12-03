@@ -23,7 +23,7 @@ export const importLimits = {
   textItems: 16
 } as const;
 
-export const privateDatasetNotice = '教材一覧はこのタブのメモリ内で扱います。歌声生成時だけ同じPCのVOICEVOXへ送信し、生成した音声・歌詞はこのブラウザ内の履歴に保存します。外部サーバー・クラウドAI・分析・同期には送りません。教材の解除・再読み込みでは履歴は消えません。履歴画面から個別に削除できます。';
+export const privateDatasetNotice = '教材一覧はこのタブのメモリ内で扱います。歌声生成時は選択した接続先に音符と歌唱用の読みを送信し、生成した音声・歌詞はこのブラウザ内の履歴に保存します。教材の解除・再読み込みでは履歴は消えません。履歴画面から個別に削除できます。';
 export const localVoicevoxNotice = '公開ページから同じPCのVOICEVOXへの接続には、ブラウザのローカルネットワーク許可やVOICEVOXのCORS設定が必要な場合があります。接続できなくてもクイズは利用できます。接続先は http://localhost:50021、http://127.0.0.1:50021、http://[::1]:50021 のみです。';
 
 export function supportsEnglishForDataset(datasetId: DatasetId): boolean {

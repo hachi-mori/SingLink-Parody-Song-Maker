@@ -1,3 +1,4 @@
+import { cloudVoicevoxUrl } from './localVoicevox';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { languageStorageKey, resolveInitialLanguage, type AppLanguage } from '@shared/languageMode';
 import type { VoicevoxCheckResult } from './api';
@@ -10,6 +11,10 @@ const messages = {
     selectSongError: 'Choose a quiz to begin.',
     sourceSongMissing: 'The selected source song could not be found.',
     voicevoxChecking: 'Checking VOICEVOX...',
+    voicevoxDestination: 'Song synthesis', localVoicevox: 'VOICEVOX on this computer',
+    cloudStartHelp: 'Starting the quiz connects to Google Cloud Run.',
+    cloudDisclosure: 'To make the song, its notes and singing text are sent to Cloud Run through the SingLink Worker.',
+    cloudRetry: 'Please try connecting to Google Cloud Run again.',
     voicevoxLocalNotChecked: 'VOICEVOX has not been checked.',
     voicevoxConnect: 'Connect to VOICEVOX',
     voicevoxStartHelp: 'Starting the quiz also connects to VOICEVOX on this computer so the app can make the song.',
@@ -125,6 +130,10 @@ const messages = {
     playbackPaused: '一時停止中',
     playbackEnded: '再生が終わりました',
     appTitle: 'シングリンク', selectSongError: '問題をえらんでね。', sourceSongMissing: 'もとの曲が見つかりませんでした',
+    voicevoxDestination: '歌声の生成先', localVoicevox: 'このPCのVOICEVOX',
+    cloudStartHelp: 'スタートを押すとGoogle Cloud Runに接続します。',
+    cloudDisclosure: '歌声の生成時に、音符と歌唱用の読みをSingLinkのWorker経由でGoogle Cloud Runに送信します。',
+    cloudRetry: '時間をおいてGoogle Cloud Runに再接続してください。',
     voicevoxLocalNotChecked: 'VOICEVOXをまだ確認していません',
     answerMeaningUnavailable: 'この教材には意味の説明がありません。',
     voicevoxConnect: 'VOICEVOXに接続',
@@ -208,5 +217,5 @@ export function voicevoxFailureMessages(status: VoicevoxCheckResult, privateMode
     case 'invalidUrl':
       return [...messages, t(privateMode ? 'voicevoxPrivateUrl' : 'voicevoxInvalidUrl')];
   }
-  return [...messages, t('voicevoxConnectionHelp')];
+  return [...messages, t(status.baseUrl === cloudVoicevoxUrl ? 'cloudRetry' : 'voicevoxConnectionHelp')];
 }

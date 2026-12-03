@@ -88,18 +88,22 @@ Browser :5173 -> /api proxy -> Fastify :5174 -> VOICEVOX :50021
 Browser -> /assets/demo（VOICEVOXへの実行時通信なし）
 ```
 
-GitHub Pagesではブラウザから同じPCのVOICEVOXへ直接接続します。両経路は `createMemorizationScore` と `buildMemorizationSynthesisPlan` を共有します。リアルタイム生成の審査経路はFastifyとVOICEVOXを含むローカル起動です。
+GitHub PagesではGoogle Cloud Runで歌声を生成します。タイトル画面で「このPCのVOICEVOX」も選べます。両経路は `createMemorizationScore` と `buildMemorizationSynthesisPlan` を共有します。リアルタイム生成の審査経路はFastifyとVOICEVOXを含むローカル起動です。
 
-### 公開版からVOICEVOXに接続する
+### 公開版で歌声を生成する
 
-1. SingLinkを使うPCでVOICEVOXを起動します。
+通常は準備不要です。クイズ開始時にSingLink専用のCloudflare WorkerがCloud Runの接続を確認し、歌声生成時に各区間の楽譜を送ります。Workerの設定は `web/worker/wrangler.jsonc` です。専用サービスアカウントには対象のCloud Runサービスの `roles/run.invoker` を付与し、そのJSON鍵をWorkerのSecret `GOOGLE_SERVICE_ACCOUNT` に設定します。Workerの変更はリポジトリルートから `npx wrangler@4 deploy --config web/worker/wrangler.jsonc` で公開します。
+
+#### このPCのVOICEVOXを使う場合
+
+1. タイトル画面で「このPCのVOICEVOX」を選び、SingLinkを使うPCでVOICEVOXを起動します。
 2. 同じPCのブラウザで [VOICEVOXのバージョン確認ページ](http://127.0.0.1:50021/version) を開き、バージョン番号が表示されることを確認します。
 3. VOICEVOX EngineのCORS設定で `https://hachi-mori.github.io` を許可します。エンジンをコマンドから起動する場合は `--allow_origin https://hachi-mori.github.io` を指定できます。詳しくは [VOICEVOX Engineの説明](https://github.com/VOICEVOX/voicevox_engine#readme) を参照してください。
 4. Chrome / EdgeでSingLinkを開きます。以前にアクセスを拒否した場合は、アドレスバー左側のサイト設定で「ローカルネットワーク」または「ループバックネットワーク」へのアクセスを許可します。初回の許可ダイアログは次の操作で表示される場合があります。
 5. SingLinkのタイトル画面で「スタート」を押し、ブラウザからアクセスの許可を求められたら「許可」を選びます。「VOICEVOXに接続」を押して、クイズの前に接続を確認することもできます。
 6. `localhost` でつながらない場合は「127.0.0.1を試す」を押します。失敗が続く場合は、手順2で起動を確認したうえで、ブラウザのサイト設定とVOICEVOXのCORS設定を見直してください。バージョン確認ページを直接開ける場合でも、SingLinkからの接続には両方の設定が必要です。
 
-公開版は、ページを開いたときにブラウザのループバック権限を調べ、許可済みの場合にVOICEVOXの接続を自動確認します。権限が未決定または不明の場合は、「スタート」などの操作で初めて接続を試します。URL欄からフォーカスを外しても通信は発生しません。接続できなくてもクイズは続けられ、結果画面の「歌を作り直す」から再試行できます。
+「スタート」または「VOICEVOXに接続」を押すと選択先に接続します。URL欄からフォーカスを外しても通信は発生しません。接続できなくてもクイズは続けられ、結果画面の「歌を作り直す」から再試行できます。
 
 ## 教材
 
@@ -117,7 +121,7 @@ GitHub Pagesではブラウザから同じPCのVOICEVOXへ直接接続します�
 
 2 MiB以下、4〜1000件、答えの重複、型、各文字列の長さなどを読み込み時に検証します。HTMLのような文字列もHTMLとして実行しません。失敗時は現在の教材を維持します。
 
-インポート教材の歌詞・楽譜生成はブラウザ内で行い、歌声合成は同じPCのVOICEVOXだけに直接リクエストします。許可宛先は `http://localhost:50021`、`http://127.0.0.1:50021`、`http://[::1]:50021`。外部サーバー・クラウドAI・クラウド音声・分析への送信、外部へのフォールバック、HTTPリダイレクトは禁止です。教材に歌唱読みがない場合はクイズを利用でき、歌声は読み不足を案内します。
+インポート教材の歌詞・楽譜はブラウザ内で生成し、合成に必要な区間の音符・読みを選択した接続先に送ります。ローカルを選択した場合、インポート教材で使える接続先は同じPCのポート50021に限定されます。教材に歌唱読みがない場合はクイズを利用でき、歌声は読み不足を案内します。
 
 公開HTTPSページからloopbackへ接続すると、ブラウザのローカルネットワーク許可やVOICEVOXのCORS設定により接続が制限されることがあります。接続できない場合は音声なしで結果を確認するか、このWeb版をlocalhostで起動してください。接続制限を回避する外部サービスは使いません。規約への適合をこの実装だけで保証するものではありません。
 
@@ -215,7 +219,7 @@ Build Week提出版の確認範囲:
 
 ## GitHub Pages
 
-静的UI、教材、曲選択、クイズ、音声なし結果、事前生成デモを配信できます。Fastifyは動きません。回答に基づくリアルタイム生成には、ブラウザから同じPCで起動したVOICEVOXに接続できることが必要です。`web/dist/client/` が静的配置対象です。
+静的UI、教材、曲選択、クイズ、音声なし結果、事前生成デモを配信できます。Fastifyは動きません。回答に基づくリアルタイム生成には、既定のCloud Runかタイトル画面で指定したVOICEVOXを使います。`web/dist/client/` が静的配置対象です。
 
 ## クレジット
 

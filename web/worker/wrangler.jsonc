@@ -1,0 +1,21 @@
+{
+  "name": "singlink-voicevox",
+  "main": "index.js",
+  "compatibility_date": "2026-12-03",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "ENGINE": "https://voicevox-engine-dzggyhqmnq-an.a.run.app",
+    "APP_ORIGIN": "https://hachi-mori.github.io"
+  },
+  "ratelimits": [
+    {
+      "name": "REQUEST_LIMIT",
+      "namespace_id": "26120401",
+      "simple": {
+        "limit": 90,
+        "period": 60
+      }
+    }
+  ]
+}

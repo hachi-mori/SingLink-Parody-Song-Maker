@@ -1,5 +1,5 @@
 import type { DatasetId, JsonObject, SolvedTask, SongDetail } from '@shared/types';
-import { privateFetchOptions, privateSourceSong, voicevoxBaseUrlForDataset } from './localVoicevox';
+import { cloudVoicevoxUrl, privateFetchOptions, privateSourceSong, voicevoxBaseUrlForDataset } from './localVoicevox';
 import {
   buildMemorizationSynthesisPlan,
   buildOnomatopoeiaLyricsRows,
@@ -212,6 +212,15 @@ function concatWavBuffers(buffers: ArrayBuffer[]): Blob {
 }
 
 async function synthesizeSegment(segment: SynthesisSegment, baseUrl: string, datasetId: DatasetId): Promise<ArrayBuffer> {
+  if (baseUrl === cloudVoicevoxUrl) {
+    const response = await fetch(baseUrl + '/segment', {
+      ...privateFetchOptions, method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ score: segment.score, speakerId: segment.speakerId, keyShift: segment.keyShift }),
+      signal: timeoutSignal(150_000)
+    });
+    if (!response.ok) throw new Error(`クラウドで歌声を生成できませんでした (${response.status})。`);
+    return response.arrayBuffer();
+  }
   const queryResponse = await postJson(
     `${baseUrl}/sing_frame_audio_query?speaker=${singingQuerySpeakerId}`,
     segment.score,

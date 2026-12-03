@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+import { cloudVoicevoxUrl, isPublicSingLink, localVoicevoxUrl } from '../lib/localVoicevox';
 import { RefreshCw } from 'lucide-react';
 import type { DatasetId, ExperienceSetInfo, QuizDataset, SongInfo, SourceSongInfo } from '@shared/types';
 import type { VoicevoxCheckResult } from '../lib/api';
@@ -39,6 +41,8 @@ type TitleScreenProps = {
 
 export function TitleScreen(props: TitleScreenProps) {
   const { t } = useLanguage();
+  const cloud = props.voicevoxBaseUrl === cloudVoicevoxUrl;
+  const lastLocalUrl = useRef(localVoicevoxUrl);
   const privateMode = props.selectedDatasetId === 'browserImport';
   const status = props.voicevoxStatus;
   const statusClass = status?.ok ? 'status-ok' : 'status-warn';
@@ -104,7 +108,7 @@ export function TitleScreen(props: TitleScreenProps) {
             <AssetButton imageSrc={assetUrl('assets/texture/assets/button/howtoplay.png')} label={t('howTo')} onClick={props.onOpenHowTo} />
             <button className="history-button" onClick={props.onOpenHistory}>{t('savedSongs')}</button>
             <button className="credit-link" onClick={props.onOpenCredit}>{t('credits')}</button>
-            {props.checksVoicevoxOnStart && <p className="voicevox-start-help" id="voicevox-start-help">{t('voicevoxStartHelp')}</p>}
+            {props.checksVoicevoxOnStart && <p className="voicevox-start-help" id="voicevox-start-help">{t(cloud ? 'cloudStartHelp' : 'voicevoxStartHelp')}</p>}
           </nav>
 
           <div className="title-settings">
@@ -133,24 +137,36 @@ export function TitleScreen(props: TitleScreenProps) {
               </> : null}
             </section>
             <section className="voicevox-panel" aria-label="VOICEVOXの接続">
+              {isPublicSingLink() && <label>
+                <span>{t('voicevoxDestination')}</span>
+                <select id="voicevox-mode" value={cloud ? 'cloud' : 'local'} disabled={props.loading}
+                  onChange={event => {
+                    if (!cloud) lastLocalUrl.current = props.voicevoxBaseUrl;
+                    props.onBaseUrlChange(event.target.value === 'cloud' ? cloudVoicevoxUrl : lastLocalUrl.current);
+                  }}>
+                  <option value="cloud">Google Cloud Run</option>
+                  <option value="local">{t('localVoicevox')}</option>
+                </select>
+              </label>}
+              {cloud && <p>{t('cloudDisclosure')}</p>}
               <div className={statusClass} role="status">
                 {props.checkingVoicevox ? t('voicevoxChecking') : !status ? t('voicevoxLocalNotChecked') : status.ok
                   ? t('voicevoxConnected', { version: status.version ? ` (${status.version})` : '' })
                   : voicevoxFailureMessages(status, privateMode, t).map((message) => <div key={message}>{message}</div>)}
               </div>
-              <label>
+              {!cloud && <label>
                 <span>{t('voicevoxUrl')}</span>
                 <input
                   value={props.voicevoxBaseUrl}
                   disabled={props.loading}
                   onChange={(event) => props.onBaseUrlChange(event.target.value)}
                 />
-              </label>
+              </label>}
               <button className="small-button" onClick={() => props.onCheckVoicevox(props.voicevoxBaseUrl)} disabled={props.loading || props.checkingVoicevox}>
                 <RefreshCw size={16} aria-hidden="true" />
                 {t(status ? 'recheck' : 'voicevoxConnect')}
               </button>
-              {status?.ok === false && failure !== 'permissionDenied' && props.voicevoxBaseUrl.replace(/\/$/u, '') !== alternateUrl && (
+              {!cloud && status?.ok === false && failure !== 'permissionDenied' && props.voicevoxBaseUrl.replace(/\/$/u, '') !== alternateUrl && (
                 <button className="small-button" onClick={() => props.onCheckVoicevox(alternateUrl)} disabled={props.loading || props.checkingVoicevox}>
                   {t('voicevoxTryIpv4')}
                 </button>

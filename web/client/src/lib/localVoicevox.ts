@@ -3,6 +3,13 @@ import type { DatasetId, SongDetail } from '@shared/types';
 import { assetUrl } from './assets';
 import { assertKnownDataset } from './quizDatasets';
 
+export const cloudVoicevoxUrl = 'https://singlink-voicevox.nitsc-proclub.workers.dev';
+export const localVoicevoxUrl = 'http://localhost:50021';
+
+export function isPublicSingLink() {
+  return window.location.hostname === 'hachi-mori.github.io';
+}
+
 export function usesDirectVoicevox(datasetId: DatasetId): boolean {
   return datasetId === 'browserImport' || window.location.hostname.endsWith('.github.io');
 }
@@ -21,6 +28,7 @@ export async function queryLoopbackPermission(): Promise<PermissionState | undef
  * nonstandard numeric IPs, paths, queries, fragments and encoded hostnames. */
 export function voicevoxBaseUrlForDataset(raw: string, datasetId: DatasetId): string {
   assertKnownDataset(datasetId);
+  if (raw === cloudVoicevoxUrl && isPublicSingLink()) return raw;
   if (datasetId === 'browserImport' && (raw !== raw.trim() || !/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):50021\/?$/u.test(raw))) {
     throw new Error('インポート教材の接続先は同じPCの http://localhost:50021、http://127.0.0.1:50021、http://[::1]:50021 のみです。');
   }

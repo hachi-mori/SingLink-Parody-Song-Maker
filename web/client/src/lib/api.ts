@@ -9,7 +9,7 @@ import type {
 import { fetchStaticSongDetail, fetchStaticSongs, previewStaticLyrics } from './staticSongs';
 import { checkDirectVoicevox, synthesizeDirectVoicevox } from './directVoicevox';
 import { assertKnownDataset, assertPublicDataset } from './quizDatasets';
-import { queryLoopbackPermission, usesDirectVoicevox, voicevoxBaseUrlForDataset } from './localVoicevox';
+import { cloudVoicevoxUrl, queryLoopbackPermission, usesDirectVoicevox, voicevoxBaseUrlForDataset } from './localVoicevox';
 
 export type VoicevoxCheckFailure = 'permissionDenied' | 'timeout' | 'httpError' | 'invalidResponse' | 'invalidUrl' | 'networkError';
 export type VoicevoxCheckResult = VoicevoxVersionResponse & { failure?: VoicevoxCheckFailure; httpStatus?: number };
@@ -98,7 +98,7 @@ export async function checkVoicevox(baseUrl: string, datasetId: DatasetId, mode?
 
   const controller = new AbortController();
   // Leave time to answer the browser prompt on a first connection.
-  const timeout = globalThis.setTimeout(() => controller.abort(), loopback && permission !== 'granted' ? 30_000 : 5_000);
+  const timeout = globalThis.setTimeout(() => controller.abort(), baseUrl === cloudVoicevoxUrl ? 90_000 : loopback && permission !== 'granted' ? 30_000 : 5_000);
   try {
     const response = direct
       ? await checkDirectVoicevox(baseUrl, datasetId, controller.signal)
@@ -145,8 +145,6 @@ export async function previewLyrics(songId: string, solvedTasks: SynthesisReques
 export async function synthesizeSong(request: SynthesisRequest, song: SongDetail, datasetId: DatasetId): Promise<Blob> {
   assertKnownDataset(datasetId);
   if (request.datasetId !== undefined && request.datasetId !== datasetId) throw new Error('教材の種類が一致しません。');
-  // Private material uses direct loopback synthesis on every hosting environment.
-  // Errors propagate to the UI; there is no server or cloud fallback.
   if (usesDirectVoicevox(datasetId)) {
     try {
       return await synthesizeDirectVoicevox(song, request.solvedTasks, request.voicevoxBaseUrl ?? 'http://localhost:50021', datasetId);
@@ -155,7 +153,7 @@ export async function synthesizeSong(request: SynthesisRequest, song: SongDetail
         throw new Error(synthesisTimeoutMessage);
       }
       if (isNetworkOrStaticHostError(error)) {
-        throw new Error(directSynthesisMessage);
+        throw new Error(request.voicevoxBaseUrl === cloudVoicevoxUrl ? 'クラウドのVOICEVOXに接続できませんでした。' : directSynthesisMessage);
       }
       throw error;
     }

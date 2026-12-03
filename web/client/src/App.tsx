@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { defaultMemorizationSourceSongId } from '@shared/memorizationSongs';
 import type { DatasetId, SolvedTask, SongDetail, SongInfo } from '@shared/types';
 import { fetchSongDetail, fetchSongs, checkVoicevox, type VoicevoxCheckResult } from './lib/api';
-import { queryLoopbackPermission, usesDirectVoicevox } from './lib/localVoicevox';
+import { cloudVoicevoxUrl, isPublicSingLink, localVoicevoxUrl, usesDirectVoicevox } from './lib/localVoicevox';
 import { getStaticMemorizationSourceSongs } from './lib/staticSongs';
 import { TitleScreen } from './screens/TitleScreen';
 import { WriteLyricsScreen } from './screens/WriteLyricsScreen';
@@ -20,7 +20,7 @@ import { completeFixedDemo, getFixedDemoQuestions } from './lib/demoFlow';
 import { browserImportDataset, original335Dataset, readImportedMaterial, supportsEnglishForDataset, type ImportedMaterial } from './lib/quizDatasets';
 
 type Screen = 'title' | 'write' | 'loading' | 'result' | 'howto' | 'credit' | 'history';
-const defaultVoicevoxBaseUrl = 'http://localhost:50021';
+
 
 export function App() {
   const { language, setLanguage, t } = useLanguage();
@@ -35,7 +35,7 @@ export function App() {
   const [selectedSongId, setSelectedSongId] = useState('');
   const [selectedSourceSongId, setSelectedSourceSongId] = useState(defaultMemorizationSourceSongId);
   const [songDetail, setSongDetail] = useState<SongDetail>();
-  const [voicevoxBaseUrl, setVoicevoxBaseUrl] = useState(defaultVoicevoxBaseUrl);
+  const [voicevoxBaseUrl, setVoicevoxBaseUrl] = useState(() => isPublicSingLink() ? cloudVoicevoxUrl : localVoicevoxUrl);
   const [voicevoxStatus, setVoicevoxStatus] = useState<VoicevoxCheckResult>();
   const [checkingVoicevox, setCheckingVoicevox] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -96,19 +96,6 @@ export function App() {
     }
   }, []);
 
-  useEffect(() => {
-    if (demoRequested || !usesDirectVoicevox('original335')) return;
-    let cancelled = false;
-    const generation = connectionGenerationRef.current;
-    void queryLoopbackPermission().then((permission) => {
-      if (cancelled || generation !== connectionGenerationRef.current) return;
-      if (permission === 'granted') void refreshVoicevox(defaultVoicevoxBaseUrl, 'original335', 'automatic');
-      if (permission === 'denied') {
-        setVoicevoxStatus({ ok: false, baseUrl: defaultVoicevoxBaseUrl, message: '', failure: 'permissionDenied' });
-      }
-    });
-    return () => { cancelled = true; };
-  }, [demoRequested, refreshVoicevox]);
 
   const cancelGenerationRetry = () => {
     generationRetryRef.current = undefined;
@@ -172,7 +159,6 @@ export function App() {
       setSelectedSongId(songs.find((song) => song.mode === 'onomatopoeiaQuiz')?.id ?? '');
       setLanguage('ja');
       resetVoicevoxCheck();
-      setVoicevoxBaseUrl(defaultVoicevoxBaseUrl);
     } catch (error) {
       if (generation === importGenerationRef.current) {
         setTitleError(error instanceof Error ? error.message : '教材を読み込めませんでした。現在の教材は変更していません。');
