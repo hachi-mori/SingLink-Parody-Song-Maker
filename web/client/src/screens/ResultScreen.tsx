@@ -9,7 +9,7 @@ import type { GeneratedResult } from '../lib/generatedResult';
 import { hasGeneratedAudio } from '../lib/generatedResult';
 import { useLanguage } from '../lib/i18n';
 import { savesHistoryForDataset } from '../lib/quizDatasets';
-import { privateFetchOptions, privateSourceSong } from '../lib/localVoicevox';
+import { decodeAccompaniment, decodeVoice } from '../lib/playbackBuffers';
 import { buildResultLines } from '../lib/resultLines';
 import { SoundToggle } from '../components/SoundToggle';
 
@@ -62,8 +62,8 @@ export function ResultScreen({ song, datasetId, tasks, fullLyrics, result, demoD
   const { t } = useLanguage();
   const prefersReducedMotion = usePrefersReducedMotion();
   const audioContextRef = useRef<AudioContext | undefined>(undefined);
-  const voiceBufferRef = useRef<AudioBuffer | undefined>(undefined);
-  const instBufferRef = useRef<AudioBuffer | undefined>(undefined);
+  const voiceBufferRef = useRef(result.status === 'generated' ? result.voiceBuffer : undefined);
+  const instBufferRef = useRef(result.status === 'generated' ? result.instBuffer : undefined);
   const voiceSourceRef = useRef<AudioBufferSourceNode | undefined>(undefined);
   const instSourceRef = useRef<AudioBufferSourceNode | undefined>(undefined);
   const lyricLineRefs = useRef<Array<HTMLElement | null>>([]);
@@ -99,18 +99,11 @@ export function ResultScreen({ song, datasetId, tasks, fullLyrics, result, demoD
     return audioContextRef.current;
   };
 
-  const decodeBlob = async (context: AudioContext, blob: Blob) => context.decodeAudioData(await blob.arrayBuffer());
-  const decodeUrl = async (context: AudioContext, url: string) => {
-    const response = await fetch(url, datasetId === 'browserImport' ? privateFetchOptions : undefined);
-    if (!response.ok) throw new Error(t('accompanimentError', { detail: response.statusText }));
-    return context.decodeAudioData(await response.arrayBuffer());
-  };
-
   const ensureBuffers = async (context: AudioContext) => {
     if (!generatedAudio) throw new Error(t('skippedAudioError'));
-    voiceBufferRef.current ??= await decodeBlob(context, result.blob);
-    const instUrl = datasetId === 'browserImport' ? privateSourceSong(song).instUrl : song.instUrl;
-    if (instUrl && !instBufferRef.current) instBufferRef.current = await decodeUrl(context, instUrl);
+    voiceBufferRef.current ??= await decodeVoice(context, result.blob);
+    instBufferRef.current ??= await decodeAccompaniment(context, song, datasetId,
+      (detail) => t('accompanimentError', { detail }));
   };
 
   const playbackDuration = () => Math.max(voiceBufferRef.current?.duration ?? 0, instBufferRef.current?.duration ?? 0);

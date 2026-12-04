@@ -9,6 +9,7 @@ import type { GeneratedResult } from '../lib/generatedResult';
 import { buildSongKaraokeTimings } from '../lib/karaoke';
 import { useLanguage } from '../lib/i18n';
 import { savesHistoryForDataset } from '../lib/quizDatasets';
+import { decodeAccompaniment, decodeVoice } from '../lib/playbackBuffers';
 
 type LoadingScreenProps = {
   song: SongDetail;
@@ -37,6 +38,8 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
     if (voicevoxChecking) return;
     let cancelled = false;
     let completed = false;
+    const controller = new AbortController();
+    let savingHistory = false;
     let preparedAudio: PreparedAudio | undefined;
     const historyWarning = () => currentUi.current.language === 'en'
       ? 'History save could not be confirmed. You can still play and download this song.'
@@ -44,6 +47,7 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
     const finish = (result: GeneratedResult) => {
       if (cancelled || completed) return;
       completed = true;
+      controller.abort();
       window.clearTimeout(timeout);
       currentUi.current.onDone(result);
     };
@@ -56,7 +60,7 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
       });
     };
     const timeout = window.setTimeout(() => {
-      if (preparedAudio) finishAudio(historyWarning());
+      if (preparedAudio) finishAudio(savingHistory ? historyWarning() : undefined);
       else finish({ status: 'skipped', message: currentUi.current.t('generationTimeout') });
     }, 180_000);
     setRequesting(false);
@@ -79,6 +83,16 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
         }
 
         setRequesting(true);
+        // Decode without opening an output device or requiring a playback gesture.
+        let decoder: OfflineAudioContext | undefined;
+        try {
+          decoder = new OfflineAudioContext(1, 1, 48000);
+        } catch {
+          // Browsers without offline decoding can prepare audio on the first click.
+        }
+        const accompaniment = decoder && decodeAccompaniment(decoder, song, datasetId,
+          (detail) => currentUi.current.t('accompanimentError', { detail }), controller.signal
+        ).catch(() => undefined);
         const [blob, karaokeTimings] = await Promise.all([synthesizeSong({
           datasetId,
           songId: song.id,
@@ -91,9 +105,19 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
 
         const fileName = buildGeneratedFileName(song.title);
         preparedAudio = { status: 'generated', source: 'live', blob, fileName, karaokeTimings };
+        const buffers = Promise.all([
+          decoder && decodeVoice(decoder, blob).catch(() => undefined),
+          accompaniment
+        ]).then(([voiceBuffer, instBuffer]) => {
+          if (!cancelled && !completed && preparedAudio) {
+            preparedAudio.voiceBuffer = voiceBuffer;
+            preparedAudio.instBuffer = instBuffer;
+          }
+        });
         let warning: string | undefined;
         if (savesHistoryForDataset(datasetId)) {
           try {
+            savingHistory = true;
             await saveGeneratedTrack({
               datasetId,
               id: crypto.randomUUID(),
@@ -108,8 +132,11 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
           } catch {
             // Storage is optional: a successful synthesis remains playable.
             warning = historyWarning();
+          } finally {
+            savingHistory = false;
           }
         }
+        await buffers;
         finishAudio(warning);
       } catch (synthesisError) {
         finish({
@@ -124,6 +151,7 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
     void Promise.resolve().then(run);
     return () => {
       cancelled = true;
+      controller.abort();
       window.clearTimeout(timeout);
     };
   }, [song, datasetId, tasks, fullLyrics, inputTexts, voicevoxBaseUrl, voicevoxConnected, voicevoxChecking]);

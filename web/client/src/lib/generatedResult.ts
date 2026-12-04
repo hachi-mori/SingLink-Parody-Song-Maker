@@ -8,6 +8,8 @@ export type GeneratedResult =
       fileName: string;
       karaokeTimings: KaraokeLineTiming[];
       source: 'live' | 'demo';
+      voiceBuffer?: AudioBuffer;
+      instBuffer?: AudioBuffer;
       historyWarning?: string;
     }
   | {

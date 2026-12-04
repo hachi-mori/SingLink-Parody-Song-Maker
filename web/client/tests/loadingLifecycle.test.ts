@@ -74,6 +74,44 @@ describe('loading lifecycle with real React effects', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('prepares the accompaniment during synthesis and plays both buffers without fetching or decoding on click', async () => {
+    const synthesis = deferred<Blob>();
+    const voiceBytes = new ArrayBuffer(1);
+    const instBytes = new ArrayBuffer(2);
+    const voiceBuffer = { duration: 1 };
+    const instBuffer = { duration: 2 };
+    const decode = vi.fn(async (bytes) => bytes === voiceBytes ? voiceBuffer : instBuffer);
+    vi.stubGlobal('OfflineAudioContext', class { decodeAudioData = decode; });
+    const fetchInst = vi.fn(async () => ({ ok: true, arrayBuffer: async () => instBytes }));
+    vi.stubGlobal('fetch', fetchInst);
+    vi.mocked(synthesizeSong).mockReturnValue(synthesis.promise);
+    Object.defineProperty(audio, 'arrayBuffer', { value: async () => voiceBytes });
+    const withInst = { ...song, instUrl: '/inst.wav' };
+    const done = vi.fn();
+    await act(async () => {
+      root!.render(createElement(LoadingScreen, { ...baseProps, song: withInst, datasetId: 'original335', onDone: done }));
+    });
+    expect(decode).toHaveBeenCalledExactlyOnceWith(instBytes);
+    expect(done).not.toHaveBeenCalled();
+    await act(async () => { synthesis.resolve(audio); });
+    const result = done.mock.calls[0][0];
+    expect(result).toMatchObject({ voiceBuffer, instBuffer });
+
+    const start = vi.fn();
+    vi.stubGlobal('AudioContext', class { currentTime = 0; close = async () => {}; });
+    vi.stubGlobal('AudioBufferSourceNode', class { start = start; stop = vi.fn(); connect = (node: unknown) => node; });
+    vi.stubGlobal('GainNode', class { connect = vi.fn(); });
+    await act(async () => {
+      root!.render(createElement(ResultScreen, { song: withInst, datasetId: 'original335', tasks,
+        fullLyrics: baseProps.fullLyrics, result, onTitle: vi.fn(), onHistory: vi.fn() }));
+    });
+    const button = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'play');
+    await act(async () => { button!.click(); });
+    expect(start.mock.calls).toEqual([[0.08, 0], [0.08, 0]]);
+    expect(fetchInst).toHaveBeenCalledTimes(1);
+    expect(decode).toHaveBeenCalledTimes(2);
+  });
+
   it('survives callback and language-context rerenders while notifying the current callback', async () => {
     const pending = deferred<Blob>();
     vi.mocked(synthesizeSong).mockReturnValue(pending.promise);
