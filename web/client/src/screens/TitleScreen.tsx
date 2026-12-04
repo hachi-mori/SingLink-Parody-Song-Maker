@@ -41,6 +41,7 @@ type TitleScreenProps = {
 
 export function TitleScreen(props: TitleScreenProps) {
   const { t } = useLanguage();
+  const publicVersion = isPublicSingLink();
   const cloud = props.voicevoxBaseUrl === cloudVoicevoxUrl;
   const lastLocalUrl = useRef(localVoicevoxUrl);
   const privateMode = props.selectedDatasetId === 'browserImport';
@@ -104,11 +105,11 @@ export function TitleScreen(props: TitleScreenProps) {
           </div>
 
           <nav className="title-actions" aria-label={t('titleMenu')}>
-            <AssetButton imageSrc={assetUrl('assets/texture/assets/button/start.png')} label={t('start')} onClick={props.onStart} disabled={props.loading} aria-describedby={props.checksVoicevoxOnStart ? 'voicevox-start-help' : undefined} />
+            <AssetButton imageSrc={assetUrl('assets/texture/assets/button/start.png')} label={t('start')} onClick={props.onStart} disabled={props.loading} aria-describedby={!publicVersion && props.checksVoicevoxOnStart ? 'voicevox-start-help' : undefined} />
             <AssetButton imageSrc={assetUrl('assets/texture/assets/button/howtoplay.png')} label={t('howTo')} onClick={props.onOpenHowTo} />
-            <button className="history-button" onClick={props.onOpenHistory}>{t('savedSongs')}</button>
+            {!publicVersion && <button className="history-button" onClick={props.onOpenHistory}>{t('savedSongs')}</button>}
             <button className="credit-link" onClick={props.onOpenCredit}>{t('credits')}</button>
-            {props.checksVoicevoxOnStart && <p className="voicevox-start-help" id="voicevox-start-help">{t(cloud ? 'cloudStartHelp' : 'voicevoxStartHelp')}</p>}
+            {!publicVersion && props.checksVoicevoxOnStart && <p className="voicevox-start-help" id="voicevox-start-help">{t('voicevoxStartHelp')}</p>}
           </nav>
 
           <div className="title-settings">
@@ -137,7 +138,7 @@ export function TitleScreen(props: TitleScreenProps) {
               </> : null}
             </section>
             <section className="voicevox-panel" aria-label="VOICEVOXの接続">
-              {isPublicSingLink() && <label>
+              {publicVersion && <label>
                 <span>{t('voicevoxDestination')}</span>
                 <select id="voicevox-mode" value={cloud ? 'cloud' : 'local'} disabled={props.loading}
                   onChange={event => {
@@ -148,13 +149,13 @@ export function TitleScreen(props: TitleScreenProps) {
                   <option value="local">{t('localVoicevox')}</option>
                 </select>
               </label>}
-              {cloud && <p>{t('cloudDisclosure')}</p>}
-              <div className={statusClass} role="status">
+              {(!publicVersion || status || props.checkingVoicevox) && <div className={statusClass} role="status">
                 {props.checkingVoicevox ? t('voicevoxChecking') : !status ? t('voicevoxLocalNotChecked') : status.ok
                   ? t('voicevoxConnected', { version: status.version ? ` (${status.version})` : '' })
+                  : publicVersion ? t('voicevoxConnectionFailed')
                   : voicevoxFailureMessages(status, privateMode, t).map((message) => <div key={message}>{message}</div>)}
-              </div>
-              {!cloud && <label>
+              </div>}
+              {!publicVersion && !cloud && <label>
                 <span>{t('voicevoxUrl')}</span>
                 <input
                   value={props.voicevoxBaseUrl}
@@ -164,9 +165,9 @@ export function TitleScreen(props: TitleScreenProps) {
               </label>}
               <button className="small-button" onClick={() => props.onCheckVoicevox(props.voicevoxBaseUrl)} disabled={props.loading || props.checkingVoicevox}>
                 <RefreshCw size={16} aria-hidden="true" />
-                {t(status ? 'recheck' : 'voicevoxConnect')}
+                {t(!publicVersion && status ? 'recheck' : 'voicevoxConnect')}
               </button>
-              {!cloud && status?.ok === false && failure !== 'permissionDenied' && props.voicevoxBaseUrl.replace(/\/$/u, '') !== alternateUrl && (
+              {!publicVersion && !cloud && status?.ok === false && failure !== 'permissionDenied' && props.voicevoxBaseUrl.replace(/\/$/u, '') !== alternateUrl && (
                 <button className="small-button" onClick={() => props.onCheckVoicevox(alternateUrl)} disabled={props.loading || props.checkingVoicevox}>
                   {t('voicevoxTryIpv4')}
                 </button>

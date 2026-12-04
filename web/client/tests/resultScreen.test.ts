@@ -8,8 +8,9 @@ import type { GeneratedResult } from '../src/lib/generatedResult';
 
 afterEach(() => vi.unstubAllGlobals());
 
-function renderResult(result: GeneratedResult) {
+function renderResult(result: GeneratedResult, hostname = 'localhost') {
   vi.stubGlobal('window', {
+    location: { hostname },
     localStorage: { getItem: () => 'ja' },
     matchMedia: () => ({ matches: false })
   });
@@ -34,6 +35,16 @@ describe('result screen reports available playback accurately', () => {
     expect(markup).not.toContain('歌っています');
     expect(markup).not.toContain('カラオケで復習');
     expect(markup).not.toContain('result-playback-status');
+  });
+
+  it('shows playback without download or history on the public site', () => {
+    const markup = renderResult({
+      status: 'generated', source: 'live', blob: new Blob(), blobUrl: 'blob:synthetic',
+      fileName: 'synthetic.wav', karaokeTimings: []
+    }, 'hachi-mori.github.io');
+    expect(markup).toContain('再生');
+    expect(markup).not.toContain('ダウンロード');
+    expect(markup).not.toContain('保存した曲');
   });
 
   it('labels generated audio as ready before the user starts it', () => {

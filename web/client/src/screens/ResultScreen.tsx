@@ -8,6 +8,7 @@ import { assetUrl } from '../lib/assets';
 import type { GeneratedResult } from '../lib/generatedResult';
 import { hasGeneratedAudio } from '../lib/generatedResult';
 import { useLanguage } from '../lib/i18n';
+import { isPublicSingLink } from '../lib/localVoicevox';
 import { savesHistoryForDataset } from '../lib/quizDatasets';
 import { decodeAccompaniment, decodeVoice } from '../lib/playbackBuffers';
 import { buildResultLines } from '../lib/resultLines';
@@ -74,6 +75,7 @@ export function ResultScreen({ song, datasetId, tasks, fullLyrics, result, demoD
   const [playbackTime, setPlaybackTime] = useState(0);
   const [playError, setPlayError] = useState('');
   const generatedAudio = hasGeneratedAudio(result);
+  const showSongFiles = !isPublicSingLink();
   const isDemo = generatedAudio && result.source === 'demo';
 
   const timings = generatedAudio ? result.karaokeTimings : [];
@@ -304,8 +306,8 @@ export function ResultScreen({ song, datasetId, tasks, fullLyrics, result, demoD
                 {playbackState === 'playing' ? <Pause /> : <Play />}{playbackState === 'playing' ? t('pause') : t('play')}
               </button>
               <button onClick={() => void restart()}><RotateCcw />{t('restart')}</button>
-              <button onClick={() => downloadBlob(result.blob, result.fileName)}><Download />{t('download')}</button>
-              {!isDemo && savesHistoryForDataset(datasetId) ? <button onClick={onHistory}>{t('history')}</button> : null}
+              {showSongFiles && <button onClick={() => downloadBlob(result.blob, result.fileName)}><Download />{t('download')}</button>}
+              {showSongFiles && !isDemo && savesHistoryForDataset(datasetId) ? <button onClick={onHistory}>{t('history')}</button> : null}
             </div>
           ) : (
             <div className="result-notice">
@@ -314,7 +316,7 @@ export function ResultScreen({ song, datasetId, tasks, fullLyrics, result, demoD
               {onRetry ? <button onClick={onRetry} disabled={retrying}>{retrying ? '接続を確認中…' : '歌を作り直す'}</button> : null}
             </div>
           )}
-          {generatedAudio && result.historyWarning ? <p className="result-notice" role="status">{result.historyWarning}</p> : null}
+          {showSongFiles && generatedAudio && result.historyWarning ? <p className="result-notice" role="status">{result.historyWarning}</p> : null}
           {playError ? <p className="error-text" role="alert">{playError}</p> : null}
           {isDemo && demoCredits?.length ? (
             <p className="demo-credits">{demoCredits.join(' / ')}</p>

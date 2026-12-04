@@ -157,10 +157,12 @@ describe('App experience-set import and selection lifecycle', () => {
     await act(async () => { root!.unmount(); });
     await mountApp();
     const panel = element('.voicevox-panel');
-    expect(panel.textContent).toContain('VOICEVOXをまだ確認していません');
+    expect(panel.querySelector('[role="status"]')).toBeNull();
+    expect(host.textContent).not.toContain('保存した曲');
     expect(element<HTMLSelectElement>('#voicevox-mode').value).toBe('cloud');
     await select('#voicevox-mode', 'local');
-    const input = element<HTMLInputElement>('.voicevox-panel input');
+    expect(panel.querySelector('input')).toBeNull();
+    const input = element<HTMLSelectElement>('#voicevox-mode');
     await act(async () => { input.focus(); input.blur(); });
     expect(api.checkVoicevox).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
@@ -177,18 +179,18 @@ describe('App experience-set import and selection lifecycle', () => {
     expect(api.checkVoicevox).toHaveBeenCalledTimes(1);
   });
 
-  it('explains the connection on Start and begins the quiz while the check is pending', async () => {
+  it('silently connects on Start and begins the quiz while the check is pending', async () => {
     let finish!: (status: { ok: boolean }) => void;
     api.checkVoicevox.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     await select('#song-select', songInfo.id);
-    expect(element('#voicevox-start-help').textContent).toContain('スタートを押すとGoogle Cloud Runに接続');
+    expect(host.querySelector('#voicevox-start-help')).toBeNull();
     expect(api.checkVoicevox).not.toHaveBeenCalled();
     await startQuiz();
     expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith(cloudUrl, 'original335');
     await act(async () => { finish({ ok: true }); });
   });
 
-  it('shows pending and failure states and retries at 127.0.0.1 only on a click', async () => {
+  it('shows a short connection result and retries with the same button', async () => {
     let finish!: (status: { ok: boolean; failure: string }) => void;
     await select('#voicevox-mode', 'local');
     api.checkVoicevox.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
@@ -196,11 +198,10 @@ describe('App experience-set import and selection lifecycle', () => {
     expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith('http://localhost:50021', 'original335');
     expect(element('.voicevox-panel [role="status"]').textContent).toContain('VOICEVOXを確認しています');
     await act(async () => { finish({ ok: false, failure: 'timeout' }); });
-    expect(element('.voicevox-panel [role="status"]').textContent).toContain('時間内に確認できませんでした');
+    expect(element('.voicevox-panel [role="status"]').textContent).toContain('VOICEVOXに接続できませんでした');
     api.checkVoicevox.mockResolvedValueOnce({ ok: true, version: '0.25.1' });
-    await click(button('127.0.0.1を試す'));
-    expect(api.checkVoicevox).toHaveBeenLastCalledWith('http://127.0.0.1:50021', 'original335');
-    expect(element<HTMLInputElement>('.voicevox-panel input').value).toBe('http://127.0.0.1:50021');
+    await click(button('VOICEVOXに接続'));
+    expect(api.checkVoicevox).toHaveBeenLastCalledWith('http://localhost:50021', 'original335');
     expect(element('.voicevox-panel [role="status"]').textContent).toContain('VOICEVOXにつながりました (0.25.1)');
   });
 
@@ -210,7 +211,7 @@ describe('App experience-set import and selection lifecycle', () => {
     await click(button('VOICEVOXに接続'));
     await importFile(fixedSet('A'));
     await act(async () => { finish({ ok: true }); });
-    expect(element('.voicevox-panel [role="status"]').textContent).toContain('VOICEVOXをまだ確認していません');
+    expect(host.querySelector('.voicevox-panel [role="status"]')).toBeNull();
     expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith(cloudUrl, 'original335');
   });
 

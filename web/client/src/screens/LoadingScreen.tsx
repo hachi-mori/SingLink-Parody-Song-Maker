@@ -8,6 +8,7 @@ import { assetUrl } from '../lib/assets';
 import type { GeneratedResult } from '../lib/generatedResult';
 import { buildSongKaraokeTimings } from '../lib/karaoke';
 import { useLanguage } from '../lib/i18n';
+import { isPublicSingLink } from '../lib/localVoicevox';
 import { savesHistoryForDataset } from '../lib/quizDatasets';
 import { decodeAccompaniment, decodeVoice } from '../lib/playbackBuffers';
 
@@ -115,7 +116,7 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
           }
         });
         let warning: string | undefined;
-        if (savesHistoryForDataset(datasetId)) {
+        if (!isPublicSingLink() && savesHistoryForDataset(datasetId)) {
           try {
             savingHistory = true;
             await saveGeneratedTrack({
