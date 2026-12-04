@@ -245,8 +245,8 @@ export function ResultScreen({ song, datasetId, tasks, fullLyrics, result, demoD
       <section className={`result-layout${generatedAudio ? '' : ' result-layout--no-audio'}`}>
         <div className="result-stage" aria-hidden="true">
           <div className="result-scene">
-            <img className="result-scenery" src={assetUrl('assets/texture/assets/result_sunny.gif')} alt="" />
-            <img className="result-character" src={assetUrl('assets/texture/assets/zunda_singing.gif')} alt="" />
+            <img className="result-scenery" src={assetUrl('assets/texture/assets/result_sunny.webp')} alt="" />
+            <img className="result-character" src={assetUrl('assets/texture/assets/zunda_singing.webp')} alt="" />
           </div>
         </div>
         <div className="result-card">

@@ -297,7 +297,7 @@ export function WriteLyricsScreen({ song, datasetId, fixedOnomatopoeiaEntries, o
 
   if (problemCount === 0) {
     return (
-      <ScreenShell background={assetUrl('assets/texture/assets/game_background2.gif')} fit="cover" dim>
+      <ScreenShell background={assetUrl('assets/texture/assets/game_background2.webp')} fit="cover" dim>
         <section className="game-panel">
           <h1>{t('noQuestions')}</h1>
           <p>{t('noQuestionsHelp')}</p>
@@ -313,7 +313,7 @@ export function WriteLyricsScreen({ song, datasetId, fixedOnomatopoeiaEntries, o
     : currentProblem?.questionText ?? '';
 
   return (
-    <ScreenShell background={assetUrl('assets/texture/assets/game_background2.gif')} fit="cover">
+    <ScreenShell background={assetUrl('assets/texture/assets/game_background2.webp')} fit="cover">
       <div className="sound-toggle-slot" inert={feedback?.active}><SoundToggle /></div>
       <div className="game-layout">
         <section className="game-hud" inert={feedback?.active}>
