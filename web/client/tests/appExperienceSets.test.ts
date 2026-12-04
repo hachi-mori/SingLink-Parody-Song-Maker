@@ -6,7 +6,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { OnomatopoeiaEntry, SongDetail, SongInfo } from '@shared/types';
 import { App } from '../src/App';
 import { LanguageProvider } from '../src/lib/i18n';
-import * as quizSelection from '../src/lib/quizSelection';
 
 const api = vi.hoisted(() => ({
   fetchSongs: vi.fn(), fetchSongDetail: vi.fn(), checkVoicevox: vi.fn(),
@@ -169,12 +168,13 @@ describe('App experience-set import and selection lifecycle', () => {
   });
 
   it('keeps the local connection after switching modes and does not recheck on Start', async () => {
+    await importFile(fixedSet('A'));
     api.checkVoicevox.mockResolvedValueOnce({ ok: true, version: '0.25.1' });
     await select('#voicevox-mode', 'local');
     await click(button('VOICEVOXに接続'));
-    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith('http://localhost:50021', 'original335');
+    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith('http://localhost:50021', 'browserImport');
     expect(element('.voicevox-panel [role="status"]').textContent).toContain('VOICEVOXにつながりました (0.25.1)');
-    await select('#song-select', songInfo.id);
+
     await startQuiz();
     expect(api.checkVoicevox).toHaveBeenCalledTimes(1);
   });
@@ -182,11 +182,12 @@ describe('App experience-set import and selection lifecycle', () => {
   it('silently connects on Start and begins the quiz while the check is pending', async () => {
     let finish!: (status: { ok: boolean }) => void;
     api.checkVoicevox.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-    await select('#song-select', songInfo.id);
+
+    await importFile(fixedSet('A'));
     expect(host.querySelector('#voicevox-start-help')).toBeNull();
     expect(api.checkVoicevox).not.toHaveBeenCalled();
     await startQuiz();
-    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith(cloudUrl, 'original335');
+    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith(cloudUrl, 'browserImport');
     await act(async () => { finish({ ok: true }); });
   });
 
@@ -195,13 +196,13 @@ describe('App experience-set import and selection lifecycle', () => {
     await select('#voicevox-mode', 'local');
     api.checkVoicevox.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     await click(button('VOICEVOXに接続'));
-    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith('http://localhost:50021', 'original335');
+    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith('http://localhost:50021', 'browserImport');
     expect(element('.voicevox-panel [role="status"]').textContent).toContain('VOICEVOXを確認しています');
     await act(async () => { finish({ ok: false, failure: 'timeout' }); });
     expect(element('.voicevox-panel [role="status"]').textContent).toContain('VOICEVOXに接続できませんでした');
     api.checkVoicevox.mockResolvedValueOnce({ ok: true, version: '0.25.1' });
     await click(button('VOICEVOXに接続'));
-    expect(api.checkVoicevox).toHaveBeenLastCalledWith('http://localhost:50021', 'original335');
+    expect(api.checkVoicevox).toHaveBeenLastCalledWith('http://localhost:50021', 'browserImport');
     expect(element('.voicevox-panel [role="status"]').textContent).toContain('VOICEVOXにつながりました (0.25.1)');
   });
 
@@ -212,7 +213,7 @@ describe('App experience-set import and selection lifecycle', () => {
     await importFile(fixedSet('A'));
     await act(async () => { finish({ ok: true }); });
     expect(host.querySelector('.voicevox-panel [role="status"]')).toBeNull();
-    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith(cloudUrl, 'original335');
+    expect(api.checkVoicevox).toHaveBeenCalledExactlyOnceWith(cloudUrl, 'browserImport');
   });
 
   it('loads a synthetic File through the real title and advances fixed questions and choices in the real quiz', async () => {
@@ -280,49 +281,45 @@ describe('App experience-set import and selection lifecycle', () => {
     expectFixedQuestion(b);
   });
 
-  it('uses the normal 335-entry flow without fixed-set data, then can reselect the preserved imported set', async () => {
+  it('requires a JSON import even on the demo URL and offers only the session melody', async () => {
+    await act(async () => { root!.unmount(); });
+    window.history.replaceState({}, '', '?demo=1');
+    await mountApp();
+    expect(button('スタート').disabled).toBe(true);
+    expect(element<HTMLSelectElement>('#dataset-select').options).toHaveLength(0);
+    expect(Array.from(element<HTMLSelectElement>('#source-song-select').options, option => option.text))
+      .toEqual(['幸せなら手をたたこう']);
     const b = fixedSet('B');
     await importFile(b);
-    await select('#dataset-select', 'original335');
-    const selection = vi.spyOn(quizSelection, 'selectOnomatopoeiaQuestions');
-    await startQuiz();
-    expect(api.fetchSongDetail).toHaveBeenCalledExactlyOnceWith(songInfo.id);
-    const activeSong = selection.mock.calls.at(-1)?.[0];
-    expect(activeSong?.experienceSet).toBeUndefined();
-    expect(activeSong?.onomatopoeiaEntries).toHaveLength(335);
-    expect(activeSong?.onomatopoeiaEntries?.every((entry) => entry.choices === undefined)).toBe(true);
-    expect(element('.game-question-example').textContent).toContain('架空の公開教材');
-    expect(element('.game-hud').textContent).not.toContain(b.title);
-    await click(button('タイトルへ'));
-    await select('#dataset-select', 'browserImport');
+    expect(Array.from(element<HTMLSelectElement>('#dataset-select').options, option => option.value))
+      .toEqual(['browserImport']);
     await startQuiz();
     expectFixedQuestion(b);
-    expect(api.fetchSongDetail).toHaveBeenCalledTimes(1);
+    expect(api.fetchSongDetail).not.toHaveBeenCalled();
   });
 
   it('clears the imported material with the real restore-original button', async () => {
     await importFile(fixedSet('A'));
-    await click(button('もとの教材にもどす'));
+    await click(button('教材を外す'));
     const datasets = element<HTMLSelectElement>('#dataset-select');
-    expect(datasets.value).toBe('original335');
-    expect([...datasets.options].map((option) => option.value)).toEqual(['original335']);
+    expect(datasets.options).toHaveLength(0);
+    expect(button('スタート').disabled).toBe(true);
     expect(host.querySelector('.dataset-import-panel [role="status"]')).toBeNull();
     expect(host.textContent).not.toContain('架空セットA');
-    await startQuiz();
-    expect(element('.game-question-example').textContent).toContain('架空の公開教材');
+    expect(api.fetchSongDetail).not.toHaveBeenCalled();
   });
 
-  it('discards imported material on unmount/remount while leaving only the original dataset available', async () => {
+  it('discards imported material on unmount/remount and requires another import', async () => {
     await importFile(fixedSet('B'));
     expectImportedTitle(fixedSet('B'));
     await act(async () => { root!.unmount(); });
     root = undefined;
     await mountApp();
     const datasets = element<HTMLSelectElement>('#dataset-select');
-    expect(datasets.value).toBe('original335');
-    expect([...datasets.options].map((option) => option.value)).toEqual(['original335']);
+    expect(datasets.options).toHaveLength(0);
+    expect(button('スタート').disabled).toBe(true);
     expect(host.querySelector('.dataset-import-panel [role="status"]')).toBeNull();
     expect(host.textContent).not.toContain('架空セットB');
-    expect(element<HTMLSelectElement>('#song-select').value).toBe('');
+    expect(host.querySelector('.game-question-example')).toBeNull();
   });
 });

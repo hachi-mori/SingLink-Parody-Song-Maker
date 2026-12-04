@@ -10,6 +10,7 @@ import { assetUrl } from '../lib/assets';
 import { useLanguage, voicevoxFailureMessages } from '../lib/i18n';
 
 type TitleScreenProps = {
+  importOnly: boolean;
   songs: SongInfo[];
   datasets: QuizDataset[];
   selectedDatasetId: DatasetId;
@@ -61,7 +62,7 @@ export function TitleScreen(props: TitleScreenProps) {
               <select
                 id="dataset-select"
                 value={props.selectedDatasetId}
-                disabled={props.loading}
+                disabled={props.loading || props.importOnly}
                 onChange={(event) => props.onSelectDataset(event.target.value as DatasetId)}
               >
                 {props.datasets.map((dataset) => (
@@ -104,7 +105,7 @@ export function TitleScreen(props: TitleScreenProps) {
           </div>
 
           <nav className="title-actions" aria-label={t('titleMenu')}>
-            <AssetButton imageSrc={assetUrl('assets/texture/assets/button/start.png')} label={t('start')} onClick={props.onStart} disabled={props.loading} aria-describedby={!publicVersion && props.checksVoicevoxOnStart ? 'voicevox-start-help' : undefined} />
+            <AssetButton imageSrc={assetUrl('assets/texture/assets/button/start.png')} label={t('start')} onClick={props.onStart} disabled={props.loading || (props.importOnly && (!props.importedEntryCount || !props.selectedSongId))} aria-describedby={!publicVersion && props.checksVoicevoxOnStart ? 'voicevox-start-help' : undefined} />
             <AssetButton imageSrc={assetUrl('assets/texture/assets/button/howtoplay.png')} label={t('howTo')} onClick={props.onOpenHowTo} />
             {!publicVersion && <button className="history-button" onClick={props.onOpenHistory}>{t('savedSongs')}</button>}
             <button className="credit-link" onClick={props.onOpenCredit}>{t('credits')}</button>
@@ -129,7 +130,7 @@ export function TitleScreen(props: TitleScreenProps) {
                 <p role="status">{props.importedExperienceSet
                   ? props.importedExperienceSet.title + '：' + props.importedEntryCount + '問を読み込みました'
                   : props.importedEntryCount + '問を読み込みました'}</p>
-                <button className="small-button" onClick={props.onClearImportedDataset}>もとの教材にもどす</button>
+                <button className="small-button" onClick={props.onClearImportedDataset}>{props.importOnly ? '教材を外す' : 'もとの教材にもどす'}</button>
               </> : null}
             </section>
             <section className="voicevox-panel" aria-label="VOICEVOXの接続">

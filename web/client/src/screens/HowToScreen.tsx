@@ -1,10 +1,10 @@
 import { ScreenShell } from '../components/ScreenShell';
 import { useLanguage } from '../lib/i18n';
 
-export function HowToScreen({ onBack }: { onBack: () => void }) {
+export function HowToScreen({ importOnly, onBack }: { importOnly: boolean; onBack: () => void }) {
   const { t } = useLanguage();
   const steps = [
-    ['1', t('howToStepChooseTitle'), t('howToStepChooseBody')],
+    ['1', t(importOnly ? 'howToImportTitle' : 'howToStepChooseTitle'), t(importOnly ? 'howToImportBody' : 'howToStepChooseBody')],
     ['2', t('howToStepAnswerTitle'), t('howToStepAnswerBody')],
     ['3', t('howToStepListenTitle'), t('howToStepListenBody')],
     ['4', t('howToStepFollowTitle'), t('howToStepFollowBody')]

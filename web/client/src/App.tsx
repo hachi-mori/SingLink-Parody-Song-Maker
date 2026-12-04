@@ -24,14 +24,18 @@ type Screen = 'title' | 'write' | 'loading' | 'result' | 'howto' | 'credit' | 'h
 
 export function App() {
   const { language, setLanguage, t } = useLanguage();
-  const sourceSongs = getStaticMemorizationSourceSongs();
-  const demoRequested = new URLSearchParams(window.location.search).get('demo') === '1';
+  // Temporary public session: imported questions with one accompaniment.
+  const importOnly = isPublicSingLink();
+  const initialDatasetId = importOnly ? 'browserImport' : 'original335';
+  const sourceSongs = getStaticMemorizationSourceSongs().filter(song =>
+    !importOnly || song.id === defaultMemorizationSourceSongId);
+  const demoRequested = !importOnly && new URLSearchParams(window.location.search).get('demo') === '1';
   const [screen, setScreen] = useState<Screen>('title');
   const [songs, setSongs] = useState<SongInfo[]>([]);
   const [importedMaterial, setImportedMaterial] = useState<ImportedMaterial>();
   const importedEntries = importedMaterial?.entries;
-  const [selectedDatasetId, setSelectedDatasetId] = useState<DatasetId>('original335');
-  const [activeDatasetId, setActiveDatasetId] = useState<DatasetId>('original335');
+  const [selectedDatasetId, setSelectedDatasetId] = useState<DatasetId>(initialDatasetId);
+  const [activeDatasetId, setActiveDatasetId] = useState<DatasetId>(initialDatasetId);
   const [selectedSongId, setSelectedSongId] = useState('');
   const [selectedSourceSongId, setSelectedSourceSongId] = useState(defaultMemorizationSourceSongId);
   const [songDetail, setSongDetail] = useState<SongDetail>();
@@ -51,10 +55,11 @@ export function App() {
   const connectionGenerationRef = useRef(0);
   const generationRetryRef = useRef<object | undefined>(undefined);
   useEffect(() => () => { generationRetryRef.current = undefined; }, []);
-  const datasets = importedEntries ? [original335Dataset, {
+  const datasets = importOnly ? [] : [original335Dataset];
+  if (importedEntries) datasets.push({
     ...browserImportDataset,
     label: importedMaterial?.experienceSet?.title ?? browserImportDataset.label
-  }] : [original335Dataset];
+  });
 
   useLayoutEffect(() => {
     const main = document.querySelector<HTMLElement>('main');
@@ -143,7 +148,7 @@ export function App() {
     setGeneratedResult(undefined);
     setDemoInfo(undefined);
     setDemoBundle(undefined);
-    setActiveDatasetId('original335');
+    setActiveDatasetId(initialDatasetId);
   };
 
   const importDataset = async (file: File) => {
@@ -173,7 +178,7 @@ export function App() {
     clearRound();
     resetVoicevoxCheck();
     setImportedMaterial(undefined);
-    setSelectedDatasetId('original335');
+    setSelectedDatasetId(initialDatasetId);
     setTitleError('');
     setLoading(false);
     setScreen('title');
@@ -235,6 +240,7 @@ export function App() {
   }, [startDemo]);
 
   const startGame = async () => {
+    if (importOnly && (selectedDatasetId !== 'browserImport' || !importedMaterial)) return;
     if (!selectedSongId) {
       setTitleError(t('selectSongError'));
       return;
@@ -356,7 +362,7 @@ export function App() {
   }
 
   if (screen === 'howto') {
-    return <HowToScreen onBack={() => setScreen('title')} />;
+    return <HowToScreen importOnly={importOnly} onBack={() => setScreen('title')} />;
   }
 
   if (screen === 'credit') {
@@ -372,6 +378,7 @@ export function App() {
 
   return (
     <TitleScreen
+      importOnly={importOnly}
       songs={songs}
       datasets={datasets}
       selectedDatasetId={selectedDatasetId}
