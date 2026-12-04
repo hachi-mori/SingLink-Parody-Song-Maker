@@ -110,7 +110,7 @@ function expectImportedTitle(value: ReturnType<typeof fixedSet>) {
   expect(datasets.value).toBe('browserImport');
   expect(datasets.selectedOptions[0]?.textContent).toBe(value.title);
   expect(element('.dataset-import-panel [role="status"]').textContent).toBe(`${value.title}：4問を読み込みました`);
-  expect(element('.dataset-import-panel').textContent).toContain('問題と選択肢は固定です。');
+  expect(element('.dataset-import-panel').querySelectorAll('p')).toHaveLength(1);
 }
 
 beforeEach(async () => {
@@ -314,7 +314,7 @@ describe('App experience-set import and selection lifecycle', () => {
 
   it('discards imported material on unmount/remount while leaving only the original dataset available', async () => {
     await importFile(fixedSet('B'));
-    expect(element('.dataset-import-panel').textContent).toContain('ページを更新したら、教材を読み直してください。');
+    expectImportedTitle(fixedSet('B'));
     await act(async () => { root!.unmount(); });
     root = undefined;
     await mountApp();

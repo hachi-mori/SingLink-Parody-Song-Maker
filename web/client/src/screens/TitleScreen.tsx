@@ -15,7 +15,6 @@ type TitleScreenProps = {
   selectedDatasetId: DatasetId;
   importedEntryCount?: number;
   importedExperienceSet?: ExperienceSetInfo;
-  importedSingingReadingCount?: number;
   onImportDataset: (file: File) => Promise<void>;
   onClearImportedDataset: () => void;
   selectedSongId: string;
@@ -128,12 +127,8 @@ export function TitleScreen(props: TitleScreenProps) {
               />
               {props.importedEntryCount !== undefined ? <>
                 <p role="status">{props.importedExperienceSet
-                  ? props.importedExperienceSet.title + '：4問を読み込みました'
+                  ? props.importedExperienceSet.title + '：' + props.importedEntryCount + '問を読み込みました'
                   : props.importedEntryCount + '問を読み込みました'}</p>
-                {props.importedExperienceSet ? <p>問題と選択肢は固定です。切替は別のJSONを選んでください。</p> : null}
-                <p>ページを更新したら、教材を読み直してください。</p>
-                <p>{`歌える問題：${props.importedSingingReadingCount ?? 0} / ${props.importedEntryCount}問`}</p>
-                {props.importedSingingReadingCount !== props.importedEntryCount ? <p>歌えない問題もあります</p> : null}
                 <button className="small-button" onClick={props.onClearImportedDataset}>もとの教材にもどす</button>
               </> : null}
             </section>

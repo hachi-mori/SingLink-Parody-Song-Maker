@@ -377,7 +377,6 @@ export function App() {
       selectedDatasetId={selectedDatasetId}
       importedEntryCount={importedEntries?.length}
       importedExperienceSet={importedMaterial?.experienceSet}
-      importedSingingReadingCount={importedEntries?.filter((entry) => entry.singingReading).length}
       onImportDataset={importDataset}
       onClearImportedDataset={clearImportedDataset}
       selectedSongId={selectedSongId}
