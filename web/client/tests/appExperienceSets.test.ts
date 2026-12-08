@@ -22,7 +22,7 @@ vi.mock('../src/lib/demo', () => ({ loadDemoBundle: vi.fn() }));
 
 // All teaching text is synthetic. App, TitleScreen, the importer and the quiz
 // screen are real; only network, audio and history boundaries are mocked.
-function fixedSet(name: 'A' | 'B') {
+function fixedSet(name: 'A' | 'B' | 'C') {
   const answers = name === 'A' ? ['ああ', 'いい', 'うう', 'ええ'] : ['かか', 'きき', 'くく', 'けけ'];
   return {
     format: 'singlink-experience-set', version: 1, setId: `fixture-${name}`, title: `架空セット${name}`,
@@ -296,6 +296,29 @@ describe('App experience-set import and selection lifecycle', () => {
     await startQuiz();
     expectFixedQuestion(b);
     expect(api.fetchSongDetail).not.toHaveBeenCalled();
+  });
+
+  it('plays bundled sets in any order across visits and removes the saved bundle', async () => {
+    const sets = [fixedSet('A'), fixedSet('B'), fixedSet('C')];
+    const bundle = { format: 'singlink-experience-set-bundle', version: 1, sets };
+    await importFile(bundle);
+    await importFile({ ...bundle, sets: [sets[0], sets[0]] });
+    expect(element('[role="alert"]').textContent).toContain('教材JSONの形式');
+    for (const index of [2, 0, 1]) {
+      const picker = element<HTMLSelectElement>('#dataset-select');
+      expect(Array.from(picker.options, option => option.text)).toEqual(sets.map(set => set.title));
+      expect(picker.disabled).toBe(false);
+      await select('#dataset-select', picker.options[index]!.value);
+      await startQuiz();
+      expectFixedQuestion(sets[index]!);
+      await click(button('タイトルへ'));
+      await act(async () => { root!.unmount(); });
+      await mountApp();
+    }
+    await click(button('教材を外す'));
+    await act(async () => { root!.unmount(); });
+    await mountApp();
+    expect(button('スタート').disabled).toBe(true);
   });
 
   it('clears the imported material with the real restore-original button', async () => {

@@ -17,7 +17,7 @@ import type { GeneratedResult } from './lib/generatedResult';
 import { useLanguage, voicevoxFailureMessages } from './lib/i18n';
 import { loadDemoBundle, type DemoBundle } from './lib/demo';
 import { completeFixedDemo, getFixedDemoQuestions } from './lib/demoFlow';
-import { browserImportDataset, original335Dataset, readImportedMaterial, supportsEnglishForDataset, type ImportedMaterial } from './lib/quizDatasets';
+import { browserImportDataset, original335Dataset, loadSavedBundle, readMaterialSelection, saveBundle, supportsEnglishForDataset } from './lib/quizDatasets';
 
 type Screen = 'title' | 'write' | 'loading' | 'result' | 'howto' | 'credit' | 'history';
 
@@ -32,7 +32,10 @@ export function App() {
   const demoRequested = !importOnly && new URLSearchParams(window.location.search).get('demo') === '1';
   const [screen, setScreen] = useState<Screen>('title');
   const [songs, setSongs] = useState<SongInfo[]>([]);
-  const [importedMaterial, setImportedMaterial] = useState<ImportedMaterial>();
+  const [materials, setMaterials] = useState(loadSavedBundle);
+  const [bundleLoaded, setBundleLoaded] = useState(materials.length > 0);
+  const [materialIndex, setMaterialIndex] = useState(0);
+  const importedMaterial = materials[materialIndex];
   const importedEntries = importedMaterial?.entries;
   const [selectedDatasetId, setSelectedDatasetId] = useState<DatasetId>(initialDatasetId);
   const [activeDatasetId, setActiveDatasetId] = useState<DatasetId>(initialDatasetId);
@@ -55,11 +58,15 @@ export function App() {
   const connectionGenerationRef = useRef(0);
   const generationRetryRef = useRef<object | undefined>(undefined);
   useEffect(() => () => { generationRetryRef.current = undefined; }, []);
-  const datasets = importOnly ? [] : [original335Dataset];
-  if (importedEntries) datasets.push({
-    ...browserImportDataset,
-    label: importedMaterial?.experienceSet?.title ?? browserImportDataset.label
-  });
+  const datasets = [
+    ...(importOnly ? [] : [original335Dataset]),
+    ...materials.map((material, index) => ({
+      id: materials.length === 1 ? 'browserImport' : `import-${index}`,
+      label: material.experienceSet?.title ?? browserImportDataset.label
+    }))
+  ];
+  const selectedOption = selectedDatasetId === 'browserImport' && materials.length > 1
+    ? `import-${materialIndex}` : selectedDatasetId;
 
   useLayoutEffect(() => {
     const main = document.querySelector<HTMLElement>('main');
@@ -156,10 +163,13 @@ export function App() {
     setLoading(true);
     setTitleError('');
     try {
-      const material = await readImportedMaterial(file);
+      const selection = await readMaterialSelection(file);
       if (generation !== importGenerationRef.current) return;
+      if (selection.bundleText !== undefined || bundleLoaded) saveBundle(selection.bundleText);
       clearRound();
-      setImportedMaterial(material);
+      setMaterials(selection.materials);
+      setMaterialIndex(0);
+      setBundleLoaded(selection.bundleText !== undefined);
       setSelectedDatasetId('browserImport');
       setSelectedSongId(songs.find((song) => song.mode === 'onomatopoeiaQuiz')?.id ?? '');
       setLanguage('ja');
@@ -174,10 +184,19 @@ export function App() {
   };
 
   const clearImportedDataset = () => {
+    if (bundleLoaded) {
+      try { saveBundle(); }
+      catch (error) {
+        setTitleError((error as Error).message);
+        return;
+      }
+    }
     importGenerationRef.current += 1;
     clearRound();
     resetVoicevoxCheck();
-    setImportedMaterial(undefined);
+    setMaterials([]);
+    setMaterialIndex(0);
+    setBundleLoaded(false);
     setSelectedDatasetId(initialDatasetId);
     setTitleError('');
     setLoading(false);
@@ -381,6 +400,8 @@ export function App() {
       importOnly={importOnly}
       songs={songs}
       datasets={datasets}
+      selectedOption={selectedOption}
+      bundleCount={bundleLoaded ? materials.length : undefined}
       selectedDatasetId={selectedDatasetId}
       importedEntryCount={importedEntries?.length}
       importedExperienceSet={importedMaterial?.experienceSet}
@@ -397,7 +418,9 @@ export function App() {
       loading={loading}
       error={titleError}
       onSelectSong={setSelectedSongId}
-      onSelectDataset={(datasetId) => {
+      onSelectDataset={(option) => {
+        const datasetId = option === 'original335' ? 'original335' : 'browserImport';
+        if (option.startsWith('import-')) setMaterialIndex(Number(option.slice(7)));
         clearRound();
         resetVoicevoxCheck();
         setSelectedDatasetId(datasetId);

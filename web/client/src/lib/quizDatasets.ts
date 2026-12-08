@@ -23,7 +23,7 @@ export const importLimits = {
   textItems: 16
 } as const;
 
-export const privateDatasetNotice = '教材一覧はこのタブのメモリ内で扱います。歌声生成時は選択した接続先に音符と歌唱用の読みを送信し、生成した音声・歌詞はこのブラウザ内の履歴に保存します。教材の解除・再読み込みでは履歴は消えません。履歴画面から個別に削除できます。';
+export const privateDatasetNotice = '単体の教材はこのタブで扱い、複数セットをまとめた教材はこのブラウザに保存します。歌声生成時は選択した接続先に音符と歌唱用の読みを送信し、生成した音声・歌詞はこのブラウザ内の履歴に保存します。教材の解除・再読み込みでは履歴は消えません。履歴画面から個別に削除できます。';
 export const localVoicevoxNotice = '公開ページから同じPCのVOICEVOXへの接続には、ブラウザのローカルネットワーク許可やVOICEVOXのCORS設定が必要な場合があります。接続できなくてもクイズは利用できます。接続先は http://localhost:50021、http://127.0.0.1:50021、http://[::1]:50021 のみです。';
 
 export function supportsEnglishForDataset(datasetId: DatasetId): boolean {
@@ -140,7 +140,7 @@ function parseExperienceSet(value: Record<string, unknown>): ImportedMaterial {
   return { entries, experienceSet };
 }
 
-export function parseImportedMaterial(text: string): ImportedMaterial {
+function readJSON(text: string): Record<string, unknown> {
   if (new TextEncoder().encode(text).byteLength > importLimits.bytes) {
     throw new Error('教材ファイルは2 MiB以下にしてください。');
   }
@@ -151,6 +151,14 @@ export function parseImportedMaterial(text: string): ImportedMaterial {
     invalidFile();
   }
   if (!isRecord(value)) invalidFile();
+  return value;
+}
+
+export function parseImportedMaterial(text: string): ImportedMaterial {
+  return parseSingleMaterial(readJSON(text));
+}
+
+function parseSingleMaterial(value: Record<string, unknown>): ImportedMaterial {
   // Only these root markers opt into the strict fixed-set contract. Other
   // format metadata belongs to legacy imports and remains ignored.
   const hasFixedSetMarker = Object.hasOwn(value, 'setId')
@@ -172,7 +180,9 @@ export function parseImportedDataset(text: string): OnomatopoeiaEntry[] {
   return parseImportedMaterial(text).entries;
 }
 
-export async function readImportedMaterial(file: Pick<File, 'name' | 'type' | 'size' | 'text'>): Promise<ImportedMaterial> {
+type MaterialFile = Pick<File, 'name' | 'type' | 'size' | 'text'>;
+
+async function readMaterialText(file: MaterialFile): Promise<string> {
   if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > importLimits.bytes) {
     throw new Error('空でない2 MiB以下の教材JSONを選んでください。');
   }
@@ -186,10 +196,53 @@ export async function readImportedMaterial(file: Pick<File, 'name' | 'type' | 's
   } catch {
     throw new Error('教材ファイルを読み込めませんでした。現在の教材は変更していません。');
   }
-  return parseImportedMaterial(text);
+  return text;
 }
 
 /** Kept for existing import integrations. */
 export async function readImportedDataset(file: Pick<File, 'name' | 'type' | 'size' | 'text'>): Promise<OnomatopoeiaEntry[]> {
   return (await readImportedMaterial(file)).entries;
+}
+
+export async function readImportedMaterial(file: MaterialFile): Promise<ImportedMaterial> {
+  return parseImportedMaterial(await readMaterialText(file));
+}
+
+const bundleKey = 'singlink.experience-set-bundle.v1';
+const bundleFormat = 'singlink-experience-set-bundle';
+
+function parseBundle(value: Record<string, unknown>): ImportedMaterial[] {
+  if (value.format !== bundleFormat || value.version !== 1 || !Array.isArray(value.sets) || !value.sets.length) invalidFile();
+  const materials = value.sets.map(set => {
+    if (!isRecord(set)) invalidFile();
+    return parseExperienceSet(set);
+  });
+  if (new Set(materials.map(material => material.experienceSet!.setId)).size !== materials.length) invalidFile();
+  return materials;
+}
+
+export async function readMaterialSelection(file: MaterialFile) {
+  const text = await readMaterialText(file);
+  const value = readJSON(text);
+  return value.format === bundleFormat
+    ? { materials: parseBundle(value), bundleText: text }
+    : { materials: [parseSingleMaterial(value)], bundleText: undefined };
+}
+
+export function loadSavedBundle(): ImportedMaterial[] {
+  try {
+    const text = window.localStorage.getItem(bundleKey);
+    return text ? parseBundle(readJSON(text)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveBundle(text?: string) {
+  try {
+    if (text === undefined) window.localStorage.removeItem(bundleKey);
+    else window.localStorage.setItem(bundleKey, text);
+  } catch {
+    throw new Error('ブラウザの教材保存領域を更新できませんでした。サイトの保存設定と空き容量を確認してください。');
+  }
 }

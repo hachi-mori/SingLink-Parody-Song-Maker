@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { cloudVoicevoxUrl, isPublicSingLink, localVoicevoxUrl } from '../lib/localVoicevox';
 import { RefreshCw } from 'lucide-react';
-import type { DatasetId, ExperienceSetInfo, QuizDataset, SongInfo, SourceSongInfo } from '@shared/types';
+import type { DatasetId, ExperienceSetInfo, SongInfo, SourceSongInfo } from '@shared/types';
 import type { VoicevoxCheckResult } from '../lib/api';
 import { AssetButton } from '../components/AssetButton';
 import { ScreenShell } from '../components/ScreenShell';
@@ -12,7 +12,9 @@ import { useLanguage, voicevoxFailureMessages } from '../lib/i18n';
 type TitleScreenProps = {
   importOnly: boolean;
   songs: SongInfo[];
-  datasets: QuizDataset[];
+  datasets: { id: string; label: string }[];
+  selectedOption: string;
+  bundleCount?: number;
   selectedDatasetId: DatasetId;
   importedEntryCount?: number;
   importedExperienceSet?: ExperienceSetInfo;
@@ -29,7 +31,7 @@ type TitleScreenProps = {
   loading: boolean;
   error?: string;
   onSelectSong: (songId: string) => void;
-  onSelectDataset: (datasetId: DatasetId) => void;
+  onSelectDataset: (option: string) => void;
   onSelectSourceSong: (songId: string) => void;
   onBaseUrlChange: (baseUrl: string) => void;
   onCheckVoicevox: (baseUrl: string) => void;
@@ -61,9 +63,9 @@ export function TitleScreen(props: TitleScreenProps) {
               <label htmlFor="dataset-select">教材</label>
               <select
                 id="dataset-select"
-                value={props.selectedDatasetId}
-                disabled={props.loading || props.importOnly}
-                onChange={(event) => props.onSelectDataset(event.target.value as DatasetId)}
+                value={props.selectedOption}
+                disabled={props.loading || props.datasets.length < 2}
+                onChange={(event) => props.onSelectDataset(event.target.value)}
               >
                 {props.datasets.map((dataset) => (
                   <option key={dataset.id} value={dataset.id}>{dataset.label}</option>
@@ -127,7 +129,9 @@ export function TitleScreen(props: TitleScreenProps) {
                 }}
               />
               {props.importedEntryCount !== undefined ? <>
-                <p role="status">{props.importedExperienceSet
+                <p role="status">{props.bundleCount !== undefined
+                  ? `${props.bundleCount}セットをこのブラウザに保存しました。上の「教材」から選べます。`
+                  : props.importedExperienceSet
                   ? props.importedExperienceSet.title + '：' + props.importedEntryCount + '問を読み込みました'
                   : props.importedEntryCount + '問を読み込みました'}</p>
                 <button className="small-button" onClick={props.onClearImportedDataset}>{props.importOnly ? '教材を外す' : 'もとの教材にもどす'}</button>

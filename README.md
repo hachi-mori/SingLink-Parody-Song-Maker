@@ -4,7 +4,7 @@
 
 [公開版を開く](https://hachi-mori.github.io/SingLink-Parody-Song-Maker/) · [固定4問デモ](https://hachi-mori.github.io/SingLink-Parody-Song-Maker/?demo=1) · [開発・ローカル教材の利用ガイド](web/README.md)
 
-自作335問のオノマトペクイズとカラオケ学習を提供します。歌声生成の既定はGoogle Cloud Runです。手元の教材JSONも読み込めます。合成時は音符と歌唱用の読みをSingLink専用Worker経由で送信します。タイトル画面で「このPCのVOICEVOX」を選ぶと、ローカルで合成できます。教材はタブを閉じるか解除すると破棄し、生成履歴はこのブラウザ内に保存・削除できます。
+自作335問のオノマトペクイズとカラオケ学習を提供します。歌声生成の既定はGoogle Cloud Runです。手元の教材JSONも読み込めます。合成時は音符と歌唱用の読みをSingLink専用Worker経由で送信します。タイトル画面で「このPCのVOICEVOX」を選ぶと、ローカルで合成できます。単体の教材はタブを閉じると破棄されます。複数の体験セットをまとめたJSONはこのブラウザに保存され、タイトル画面でセットを選び直せます。生成履歴はこのブラウザ内に保存・削除できます。
 
 GitHub Pagesのルートと `/openai-build-week/` は、`main` から作成した同じ監査済みビルドを公開します。公開用辞書は335件の承認済み内容と照合してから配信します。
 

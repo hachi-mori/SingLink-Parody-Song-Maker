@@ -115,7 +115,9 @@ GitHub PagesではGoogle Cloud Runで歌声を生成します。タイトル画�
 
 ### 端末内で使うローカル教材
 
-公開版には自作335問だけを同梱します。タイトル画面から教材JSONを選ぶと、そのタブのメモリに読み込みます。書籍教材100問はGit管理外の `local-only/legacy-web-assets/dict/` に保管します。公開教材や `dist/` にコピーしません。
+公開版には自作335問だけを同梱します。タイトル画面から単体の教材JSONを選ぶと、そのタブのメモリに読み込みます。書籍教材100問はGit管理外の `local-only/legacy-web-assets/dict/` に保管します。公開教材や `dist/` にコピーしません。
+
+複数の体験セットをまとめる場合は、1つのJSONに `format: "singlink-experience-set-bundle"`、`version: 1`、`sets` を指定します。`sets` は既存の体験セットJSONそのものを並べた配列で、各セットには異なる `setId` が必要です。ファイル全体の上限は2 MiBです。一度読み込むと、同じブラウザで次回も「教材」から好きなセットを選べます。別の教材を読み込むと入れ替わり、「教材を外す」で保存したセットを削除できます。
 
 旧形式の `records` 配列に加え、独自形式の `entries` 配列（`answer`、`explanation`、`questionText` に穴埋め記号 `○○`、任意の `displayText`、`singingReading`）を読めます。旧形式で歌生成する場合は、同じJSONの `readings` に答えをキーとした歌唱用ひらがな読みを含めます。既存の書籍教材と読みを結合した `book100.local.json` はローカル保管用で、Gitへ追加しません。
 
