@@ -12,7 +12,10 @@ import { isPublicSingLink } from '../lib/localVoicevox';
 import { savesHistoryForDataset } from '../lib/quizDatasets';
 import { decodeAccompaniment, decodeVoice } from '../lib/playbackBuffers';
 
+import type { QuizAudioRound } from '../lib/directVoicevox';
+
 type LoadingScreenProps = {
+  quizAudio?: QuizAudioRound;
   song: SongDetail;
   datasetId: DatasetId;
   tasks: SolvedTask[];
@@ -28,15 +31,16 @@ type LoadingScreenProps = {
 
 type PreparedAudio = Omit<Extract<GeneratedResult, { status: 'generated' }>, 'blobUrl' | 'historyWarning'>;
 
-export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, voicevoxBaseUrl, voicevoxConnected, voicevoxChecking, voicevoxFailureMessage, onDone }: LoadingScreenProps) {
+export function LoadingScreen({ quizAudio, song, datasetId, tasks, fullLyrics, inputTexts, voicevoxBaseUrl, voicevoxConnected, voicevoxChecking, voicevoxFailureMessage, onDone }: LoadingScreenProps) {
   const { language, t } = useLanguage();
+  const [readyCount, setReadyCount] = useState(0);
   const [requesting, setRequesting] = useState(false);
   // Callback and language changes must not cancel an in-flight generation.
   const currentUi = useRef({ onDone, language, t, voicevoxFailureMessage });
   currentUi.current = { onDone, language, t, voicevoxFailureMessage };
 
   useEffect(() => {
-    if (voicevoxChecking) return;
+    if (!quizAudio && voicevoxChecking) return;
     let cancelled = false;
     let completed = false;
     const controller = new AbortController();
@@ -60,10 +64,12 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
         ...(warning ? { historyWarning: warning } : {})
       });
     };
-    const timeout = window.setTimeout(() => {
+    const onTimeout = () => {
       if (preparedAudio) finishAudio(savingHistory ? historyWarning() : undefined);
       else finish({ status: 'skipped', message: currentUi.current.t('generationTimeout') });
-    }, 180_000);
+    };
+    // Each queued request has its own deadline, including during fast answers.
+    let timeout = quizAudio ? undefined : window.setTimeout(onTimeout, 180_000);
     setRequesting(false);
 
     const run = async () => {
@@ -74,7 +80,7 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
           finish({ status: 'skipped', message: '歌うための読みがないので、歌声はありません。' });
           return;
         }
-        if (!voicevoxConnected) {
+        if (!quizAudio && !voicevoxConnected) {
           finish({
             status: 'skipped',
             message: currentUi.current.voicevoxFailureMessage
@@ -94,7 +100,9 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
         const accompaniment = decoder && decodeAccompaniment(decoder, song, datasetId,
           (detail) => currentUi.current.t('accompanimentError', { detail }), controller.signal
         ).catch(() => undefined);
-        const [blob, karaokeTimings] = await Promise.all([synthesizeSong({
+        const [blob, karaokeTimings] = quizAudio
+          ? await quizAudio.finish(fullLyrics, count => { if (!cancelled && !completed) setReadyCount(count); })
+          : await Promise.all([synthesizeSong({
           datasetId,
           songId: song.id,
           sourceSongId: song.sourceSong?.id,
@@ -104,6 +112,7 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
         }, song, datasetId), buildSongKaraokeTimings(song, tasks, fullLyrics, datasetId)]);
         if (cancelled || completed) return;
 
+        if (quizAudio) timeout = window.setTimeout(onTimeout, 180_000);
         const fileName = buildGeneratedFileName(song.title);
         preparedAudio = { status: 'generated', source: 'live', blob, fileName, karaokeTimings };
         const buffers = Promise.all([
@@ -155,12 +164,13 @@ export function LoadingScreen({ song, datasetId, tasks, fullLyrics, inputTexts, 
       controller.abort();
       window.clearTimeout(timeout);
     };
-  }, [song, datasetId, tasks, fullLyrics, inputTexts, voicevoxBaseUrl, voicevoxConnected, voicevoxChecking]);
+  }, [quizAudio, song, datasetId, tasks, fullLyrics, inputTexts, voicevoxBaseUrl, voicevoxConnected, voicevoxChecking]);
 
   return (
     <ScreenShell background={assetUrl('assets/texture/assets/loding_background.webp')} fit="cover" centered>
       <section className="loading-panel">
-        <h1>{voicevoxChecking ? t('voicevoxChecking') : requesting ? t('requestingVoice') : t('preparingVoice')}</h1>
+        <h1>{!quizAudio && voicevoxChecking ? t('voicevoxChecking') : requesting ? t('requestingVoice') : t('preparingVoice')}</h1>
+        {quizAudio && <p role="status">{language === 'en' ? `Audio ready: ${readyCount}/4` : `歌声生成：${readyCount}/4問完了`}</p>}
         <div className="loading-dots"><span /><span /><span /></div>
       </section>
     </ScreenShell>

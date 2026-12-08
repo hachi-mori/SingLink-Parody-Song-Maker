@@ -3,6 +3,8 @@ import { defaultMemorizationSourceSongId } from '@shared/memorizationSongs';
 import type { DatasetId, SolvedTask, SongDetail, SongInfo } from '@shared/types';
 import { fetchSongDetail, fetchSongs, checkVoicevox, type VoicevoxCheckResult } from './lib/api';
 import { cloudVoicevoxUrl, isPublicSingLink, localVoicevoxUrl, usesDirectVoicevox } from './lib/localVoicevox';
+import { createQuizAudioRound, type QuizAudioRound } from './lib/directVoicevox';
+import { selectOnomatopoeiaQuestions } from './lib/quizSelection';
 import { getStaticMemorizationSourceSongs } from './lib/staticSongs';
 import { TitleScreen } from './screens/TitleScreen';
 import { WriteLyricsScreen } from './screens/WriteLyricsScreen';
@@ -53,6 +55,12 @@ export function App() {
   const [generatedResult, setGeneratedResult] = useState<GeneratedResult>();
   const [demoInfo, setDemoInfo] = useState<Pick<DemoBundle, 'disclosure' | 'credits'>>();
   const [demoBundle, setDemoBundle] = useState<DemoBundle>();
+  const quizAudio = useRef<QuizAudioRound | undefined>(undefined);
+  const releaseQuizAudio = () => {
+    quizAudio.current?.cancel();
+    quizAudio.current = undefined;
+  };
+  useEffect(() => releaseQuizAudio, []);
   const demoRequestedRef = useRef(false);
   const importGenerationRef = useRef(0);
   const connectionGenerationRef = useRef(0);
@@ -131,6 +139,7 @@ export function App() {
         });
         return;
       }
+      quizAudio.current?.retry();
       setGeneratedResult(undefined);
       setScreen('loading');
     } catch {
@@ -146,6 +155,7 @@ export function App() {
   };
 
   const clearRound = () => {
+    releaseQuizAudio();
     cancelGenerationRetry();
     setSongDetail(undefined);
     setSolvedTasks([]);
@@ -297,6 +307,10 @@ export function App() {
           trackName: sourceSong.title
         };
       }
+      releaseQuizAudio();
+      if (importOnly && selectedDetail.mode === 'onomatopoeiaQuiz') {
+        quizAudio.current = createQuizAudioRound(selectedDetail, selectOnomatopoeiaQuestions(selectedDetail), selectedDatasetId, voicevoxBaseUrl);
+      }
       setSongDetail(selectedDetail);
       setActiveDatasetId(selectedDatasetId);
       setSolvedTasks([]);
@@ -319,7 +333,9 @@ export function App() {
         song={songDetail}
         datasetId={activeDatasetId}
         fixedOnomatopoeiaEntries={demoBundle ? getFixedDemoQuestions(demoBundle) : undefined}
-        onCancel={() => setScreen('title')}
+        roundQuestions={quizAudio.current?.questions}
+        onSettle={quizAudio.current?.settle}
+        onCancel={() => { releaseQuizAudio(); setScreen('title'); }}
         onComplete={(tasks, lyrics, inputs) => {
           if (demoBundle) {
             const completion = completeFixedDemo(demoBundle, inputs);
@@ -342,6 +358,7 @@ export function App() {
   if (screen === 'loading' && songDetail) {
     return (
       <LoadingScreen
+        quizAudio={quizAudio.current}
         song={songDetail}
         datasetId={activeDatasetId}
         tasks={solvedTasks}
@@ -355,6 +372,7 @@ export function App() {
         voicevoxConnected={voicevoxStatus?.ok ?? (usesDirectVoicevox(activeDatasetId) ? undefined : true)}
         onBack={() => setScreen('write')}
         onDone={(result) => {
+          if (result.status === 'generated') releaseQuizAudio();
           setGeneratedResult(result);
           setScreen('result');
         }}
@@ -373,7 +391,7 @@ export function App() {
         demoDisclosure={demoInfo?.disclosure[language]}
         demoCredits={demoInfo?.credits}
         onHistory={() => setScreen('history')}
-        onTitle={() => { cancelGenerationRetry(); setScreen('title'); }}
+        onTitle={() => { releaseQuizAudio(); cancelGenerationRetry(); setScreen('title'); }}
         onRetry={retrySong}
         retrying={loading}
       />

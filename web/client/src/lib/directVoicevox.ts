@@ -1,7 +1,9 @@
-import type { DatasetId, JsonObject, SolvedTask, SongDetail } from '@shared/types';
+import type { DatasetId, OnomatopoeiaEntry, JsonObject, SolvedTask, SongDetail } from '@shared/types';
 import { cloudVoicevoxUrl, privateFetchOptions, privateSourceSong, voicevoxBaseUrlForDataset } from './localVoicevox';
 import {
   buildMemorizationSynthesisPlan,
+  buildKaraokeLineTimings,
+  memorizationSpeakerId,
   buildOnomatopoeiaLyricsRows,
   createMemorizationScore,
   extractOnomatopoeiaLineCorrects,
@@ -34,18 +36,17 @@ type WavParts = {
   data: Uint8Array[];
 };
 
-function timeoutSignal(ms: number): AbortSignal {
-  const controller = new AbortController();
-  window.setTimeout(() => controller.abort(), ms);
-  return controller.signal;
+function timeoutSignal(ms: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(ms);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
-async function postJson(url: string, body: unknown, datasetId: DatasetId, timeoutMs = 60_000): Promise<Response> {
+async function postJson(url: string, body: unknown, datasetId: DatasetId, timeoutMs = 60_000, signal?: AbortSignal): Promise<Response> {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: timeoutSignal(timeoutMs),
+    signal: timeoutSignal(timeoutMs, signal),
     ...(datasetId === 'browserImport' ? privateFetchOptions : {})
   });
 
@@ -211,12 +212,12 @@ function concatWavBuffers(buffers: ArrayBuffer[]): Blob {
   return new Blob([output], { type: 'audio/wav' });
 }
 
-async function synthesizeSegment(segment: SynthesisSegment, baseUrl: string, datasetId: DatasetId): Promise<ArrayBuffer> {
+async function synthesizeSegment(segment: SynthesisSegment, baseUrl: string, datasetId: DatasetId, signal?: AbortSignal): Promise<ArrayBuffer> {
   if (baseUrl === cloudVoicevoxUrl) {
     const response = await fetch(baseUrl + '/segment', {
       ...privateFetchOptions, method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ score: segment.score, speakerId: segment.speakerId, keyShift: segment.keyShift }),
-      signal: timeoutSignal(150_000)
+      signal: timeoutSignal(150_000, signal)
     });
     if (!response.ok) throw new Error(`クラウドで歌声を生成できませんでした (${response.status})。`);
     return response.arrayBuffer();
@@ -224,7 +225,7 @@ async function synthesizeSegment(segment: SynthesisSegment, baseUrl: string, dat
   const queryResponse = await postJson(
     `${baseUrl}/sing_frame_audio_query?speaker=${singingQuerySpeakerId}`,
     segment.score,
-    datasetId
+    datasetId, undefined, signal
   );
   let query = (await queryResponse.json()) as JsonObject;
   if (segment.keyShift !== 0) {
@@ -236,7 +237,7 @@ async function synthesizeSegment(segment: SynthesisSegment, baseUrl: string, dat
     `${baseUrl}/frame_synthesis?speaker=${segment.speakerId}`,
     query,
     datasetId,
-    120_000
+    120_000, signal
   );
   return wavResponse.arrayBuffer();
 }
@@ -302,3 +303,85 @@ export async function synthesizeDirectVoicevox(
   }
   return concatWavBuffers(wavs);
 }
+
+/** One public quiz owns one serial queue, including while the loading screen is mounted. */
+export function createQuizAudioRound(song: SongDetail, questions: OnomatopoeiaEntry[], datasetId: DatasetId, url: string) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const audio = new Map<number, ArrayBuffer>();
+  const verdicts = new Map<number, boolean>();
+  let queue = Promise.resolve();
+  let prepared: ReturnType<typeof prepare> | undefined;
+  let failure: unknown;
+  let report: ((count: number) => void) | undefined;
+
+  async function prepare() {
+    if (questions.length !== 4 || questions.some(question => !question.singingReading)) {
+      throw new Error('4問すべてに歌唱読みが必要です。');
+    }
+    const baseUrl = voicevoxBaseUrlForDataset(url, datasetId);
+    const scoreUrl = datasetId === 'browserImport' ? privateSourceSong(song).scoreUrl : song.sourceSong?.scoreUrl;
+    if (!scoreUrl) throw new Error('基礎楽譜がありません。');
+    const response = await fetch(scoreUrl, { ...privateFetchOptions, signal: timeoutSignal(60_000, signal) });
+    if (!response.ok) throw new Error('基礎楽譜を読み込めませんでした。');
+    const rows = questions.map(q => [q.word, q.singingReading!] as const);
+    const { score, lineRanges } = createMemorizationScore(rows, await response.json());
+    if (lineRanges.length !== questions.length) throw new Error('曲に4つの例文を収められませんでした。');
+    const keyShift = getKeyAdjustment('ずんだもん', 'ノーマル');
+    const shifted = transposeScoreJSON(score, -keyShift);
+    const normal = buildMemorizationSynthesisPlan(shifted, lineRanges, []);
+    let priorPadding = 0;
+    const segments = normal.map(segment => {
+      const result = { ...segment, keyShift, priorPadding };
+      priorPadding += segment.leadingPaddingFrames;
+      return result;
+    });
+    return { score, segments, lineRanges, baseUrl };
+  }
+
+  function plan() {
+    prepared ??= prepare().catch(error => { prepared = undefined; throw error; });
+    return prepared;
+  }
+  void plan().catch(() => {}); // A transient score fetch can be retried on settlement.
+
+  function enqueue(index: number, correct: boolean) {
+    queue = queue.then(async () => {
+      signal.throwIfAborted();
+      const { baseUrl, segments } = await plan();
+      const segment = segments[index];
+      const wav = await synthesizeSegment({ ...segment, speakerId: memorizationSpeakerId(correct) }, baseUrl, datasetId, signal);
+      signal.throwIfAborted();
+      const trimmed = trimWavLeadingFrames(new Uint8Array(wav), segment.leadingPaddingFrames, segment.priorPadding);
+      audio.set(index, trimmed.buffer as ArrayBuffer);
+      report?.(audio.size);
+    }).catch(error => { failure = error; });
+  }
+
+  return {
+    questions,
+    settle(index: number, correct: boolean) {
+      if (signal.aborted || verdicts.has(index)) return;
+      verdicts.set(index, correct);
+      enqueue(index, correct);
+    },
+    async finish(fullLyrics: string, progress: (count: number) => void) {
+      if (verdicts.size !== questions.length) throw new Error('回答がすべて確定していません。');
+      report = progress;
+      progress(audio.size);
+      await queue;
+      signal.throwIfAborted();
+      if (audio.size !== questions.length) throw failure ?? new Error('歌声を生成できませんでした。');
+      const { score, lineRanges } = await plan();
+      const lines = fullLyrics.replace(/[{}]/g, '').split('\n').filter(Boolean);
+      return [concatWavBuffers(questions.map((_, i) => audio.get(i)!)),
+        buildKaraokeLineTimings(score, lineRanges, undefined, lines)] as const;
+    },
+    retry() {
+      for (const [index, correct] of verdicts) if (!audio.has(index)) enqueue(index, correct);
+    },
+    cancel() { controller.abort(); audio.clear(); }
+  };
+}
+
+export type QuizAudioRound = ReturnType<typeof createQuizAudioRound>;

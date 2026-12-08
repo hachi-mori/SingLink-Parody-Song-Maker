@@ -64,6 +64,7 @@ export type PhraseRange = readonly [start: number, end: number];
 export type MemorizationScoreResult = {
   score: MemorizationScoreJson;
   phraseRanges: PhraseRange[];
+  lineRanges: PhraseRange[];
   difference: number;
 };
 
@@ -227,12 +228,14 @@ function adjustMoraAndNotes(score: MemorizationScoreJson, moras: string[], notes
   return true;
 }
 
-function processLyrics(score: MemorizationScoreJson, lyricListSource: string[][], phrases: ScoreNote[][]): { difference: number; phraseEnds: number[] } {
+function processLyrics(score: MemorizationScoreJson, lyricListSource: string[][], phrases: ScoreNote[][]) {
   const lyricList = lyricListSource.map((moras) => [...moras]);
   let difference = 0;
   let lyricIndex = 0;
   let phraseIndex = 1;
   const phraseEnds: number[] = [];
+  const endsLine = lyricList.map(() => true);
+  const lineEnds: number[] = [];
 
   while (lyricIndex < lyricList.length && phraseIndex < phrases.length) {
     const notes = phrases[phraseIndex];
@@ -243,6 +246,7 @@ function processLyrics(score: MemorizationScoreJson, lyricListSource: string[][]
       if (moras.length === 0) break;
       difference += Math.abs(moras.length - notes.length);
       if (adjustMoraAndNotes(score, moras, notes)) {
+        if (endsLine[lyricIndex]) lineEnds.push(phraseIndex);
         lyricIndex += 1;
         adjusted = true;
         phraseEnds.push(phraseIndex);
@@ -254,12 +258,13 @@ function processLyrics(score: MemorizationScoreJson, lyricListSource: string[][]
       if (!lastWord) break;
       const neededFromLastWord = notes.length;
       if (neededFromLastWord <= 0 || neededFromLastWord >= lastWord.length) break;
+      endsLine.splice(lastWordIndex, 0, false);
       lyricList.splice(lastWordIndex, 1, lastWord.slice(0, neededFromLastWord), lastWord.slice(neededFromLastWord));
     }
     phraseIndex += 1;
   }
 
-  return { difference, phraseEnds };
+  return { difference, phraseEnds, lineEnds };
 }
 
 function replaceLongVowelMarks(phrases: ScoreNote[][]): void {
@@ -294,7 +299,7 @@ export function createMemorizationScore(
     .map((row) => row[1])
     .filter((reading) => reading.length > 0)
     .map(splitToMoraWithoutLongVowel);
-  const { difference, phraseEnds } = processLyrics(working, lyricList, phrases);
+  const { difference, phraseEnds, lineEnds } = processLyrics(working, lyricList, phrases);
   replaceLongVowelMarks(phrases);
 
   const lastPhraseIndex = phraseEnds.at(-1) ?? 0;
@@ -314,6 +319,10 @@ export function createMemorizationScore(
       notes: usedPhrases.flatMap((phrase) => phrase.map(cloneNote))
     },
     phraseRanges,
+    lineRanges: lineEnds.map((end, index) => [
+      index === 0 ? 0 : phraseRanges[lineEnds[index - 1] - 1][1],
+      phraseRanges[end - 1][1]
+    ]),
     difference
   };
 }
@@ -322,6 +331,10 @@ export function extractOnomatopoeiaLineCorrects(tasks: SolvedTask[]): boolean[] 
   return tasks
     .filter((task) => typeof task.singingReading === 'string' && task.singingReading.length > 0)
     .map((task) => task.isCorrect !== false);
+}
+
+export function memorizationSpeakerId(correct: boolean) {
+  return correct ? normalSpeakerId : incorrectSpeakerId;
 }
 
 export function buildMemorizationSynthesisPlan(
@@ -338,7 +351,7 @@ export function buildMemorizationSynthesisPlan(
     }
     return [{
       score: { notes },
-      speakerId: lineCorrects[index] === false ? incorrectSpeakerId : normalSpeakerId,
+      speakerId: memorizationSpeakerId(lineCorrects[index] !== false),
       leadingPaddingFrames
     }];
   });

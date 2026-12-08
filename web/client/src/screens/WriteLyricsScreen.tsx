@@ -25,6 +25,8 @@ import { useSoundEffects } from '../lib/soundEffectsContext';
 type WriteLyricsScreenProps = {
   song: SongDetail;
   datasetId: DatasetId;
+  roundQuestions?: OnomatopoeiaEntry[];
+  onSettle?: (index: number, correct: boolean) => void;
   fixedOnomatopoeiaEntries?: OnomatopoeiaEntry[];
   onComplete: (tasks: SolvedTask[], fullLyrics: string, inputTexts: string[]) => void;
   onCancel: () => void;
@@ -79,7 +81,7 @@ function prepareVerbOptions(entries: VerbEntry[], questionText: string, maxSylla
   };
 }
 
-export function WriteLyricsScreen({ song, datasetId, fixedOnomatopoeiaEntries, onComplete, onCancel }: WriteLyricsScreenProps) {
+export function WriteLyricsScreen({ song, datasetId, fixedOnomatopoeiaEntries, roundQuestions, onSettle, onComplete, onCancel }: WriteLyricsScreenProps) {
   const { language, t } = useLanguage();
   const { play: playSound } = useSoundEffects();
   const showEnglishLearningSupport = supportsEnglishForDataset(datasetId) && language === 'en';
@@ -99,8 +101,8 @@ export function WriteLyricsScreen({ song, datasetId, fixedOnomatopoeiaEntries, o
   const feedbackTitleId = useId();
 
   const onomatopoeiaProblems = useMemo(
-    () => selectOnomatopoeiaQuestions(song, fixedOnomatopoeiaEntries),
-    [song, fixedOnomatopoeiaEntries]
+    () => roundQuestions ?? selectOnomatopoeiaQuestions(song, fixedOnomatopoeiaEntries),
+    [song, fixedOnomatopoeiaEntries, roundQuestions]
   );
 
   const problemCount = song.mode === 'onomatopoeiaQuiz' ? onomatopoeiaProblems.length : song.problems.length;
@@ -207,6 +209,7 @@ export function WriteLyricsScreen({ song, datasetId, fixedOnomatopoeiaEntries, o
       answerForRecord: timeUp ? onomatopoeiaTimeoutAnswer : answer!
     }, timeUp ? deadline : now);
     if (accepted) {
+      onSettle?.(currentIndex, accepted.value.correct);
       setFeedback(accepted.value);
       playSound(accepted.value.correct ? 'correct' : 'incorrect');
     }

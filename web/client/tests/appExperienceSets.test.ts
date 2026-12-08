@@ -15,6 +15,10 @@ const history = vi.hoisted(() => ({
   saveGeneratedTrack: vi.fn(), listGeneratedTracks: vi.fn(), deleteGeneratedTrack: vi.fn()
 }));
 const sound = vi.hoisted(() => ({ enabled: false, toggle: vi.fn(), play: vi.fn() }));
+const quizAudio = vi.hoisted(() => ({ settle: vi.fn(), finish: vi.fn(), cancel: vi.fn() }));
+vi.mock('../src/lib/directVoicevox', () => ({
+  createQuizAudioRound: (_song: SongDetail, questions: OnomatopoeiaEntry[]) => ({ ...quizAudio, questions })
+}));
 vi.mock('../src/lib/api', () => api);
 vi.mock('../src/lib/historyDb', () => history);
 vi.mock('../src/lib/soundEffectsContext', () => ({ useSoundEffects: () => sound }));
@@ -223,6 +227,7 @@ describe('App experience-set import and selection lifecycle', () => {
     await startQuiz();
     expectFixedQuestion(a);
     await click(element<HTMLButtonElement>('.choice-grid button:nth-child(2)'));
+    expect(quizAudio.settle).toHaveBeenCalledExactlyOnceWith(0, true);
     expect(element('.feedback-panel h2').textContent).toBe('せいかい！');
     expect(host.querySelector('.feedback-answer-selected')).toBeNull();
     expect(element('.feedback-answer-correct p').textContent).toBe(a.entries[0]!.explanation);
